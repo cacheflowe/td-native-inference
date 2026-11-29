@@ -69,6 +69,7 @@ Install the plugins in **one** place per machine. That's either `Documents\Deriv
 | <img src="docs/images/models/NeuFlowV2.jpg" width="200"> | **NeuFlow v2 Optical Flow** | How every pixel moved since the last frame, on the GPU, in the same format as TouchDesigner's Optical Flow TOP: for displacing images, steering particles or measuring motion. |
 | <img src="docs/images/models/RVM.jpg" width="200"> | **Robust Video Matting** | Cuts a person out of live video as an alpha matte, steadier than a per-frame matte when the subject moves fast. Downloaded by `fetch_models.cmd` (GPL-3.0). |
 | <img src="docs/images/models/DAViDNormals.jpg" width="200"> | **DAViD Normals / Matte** | A person's surface normals (for relighting) or a soft matte, from Microsoft's human-specific models. **DAViD Depth + Normals + Matte** gives depth, normals and matte from one larger model. Downloaded by `fetch_models.cmd` (2.3 GB). |
+| <img src="docs/images/models/PaddleOCR.jpg" width="200"> | **PaddleOCR Text Reader** | Finds lines of text in the frame (signs, labels, a held-up card), even rotated, and reads them: one row per line with the text and its box. English by default; other languages by swapping the recognizer. |
 | <img src="docs/images/models/HSEmotion.jpg" width="200"> | **HSEmotion** | Finds faces and scores each one for 7 emotions (happiness, surprise, anger, ...). |
 
 ### Audio
@@ -142,6 +143,22 @@ frame rate meanwhile); after that it loads in seconds.
 - **ONNX models run on CUDA with a TensorRT warning**: the engine is still building (the
   `trt_building` channel is 1), or an NVIDIA Background TOP loaded its own TensorRT first in this
   session; see [cpp/OnnxTOP/README.md](cpp/OnnxTOP/README.md).
+
+## Skills for AI agents
+
+If you work on TouchDesigner projects with a coding agent (Claude Code, Codex, Cursor, ...), the
+[skills/](skills/) folder teaches it this package:
+
+| Skill | What it covers |
+|---|---|
+| [td-native-inference](skills/td-native-inference.md) | Picking a model, loading and wiring a tox from Python, reading `tracks` / `joints` / channels, latency, swapping models safely |
+| [td-native-inference-setup](skills/td-native-inference-setup.md) | Installing and updating, fetching models, and diagnosing "plugin not found", "Model not found", TensorRT and duplicate-install problems |
+
+For Claude Code, copy one to `~/.claude/skills/<name>/SKILL.md` (every project) or
+`<project>/.claude/skills/<name>/SKILL.md` (one project). Other agents have their own folders for
+skills or instructions; the files are plain Markdown. They pair well with
+[td-http-api](https://github.com/cacheflowe/td-http-api), which lets an agent work in a running
+TouchDesigner.
 
 ## Development
 
