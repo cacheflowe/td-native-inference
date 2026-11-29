@@ -3,6 +3,7 @@
 	"label": "PaddleOCR Text Reader",
 	"plugin": "OnnxTOP",
 	"kind": "boxes",
+	"debug_adapter": "ocr",
 	"preset": {
 		"Model": "models/onnx/paddleocr/PP-OCRv5_mobile_det.onnx",
 		"Mode": "ocr",

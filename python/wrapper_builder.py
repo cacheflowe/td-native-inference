@@ -75,7 +75,7 @@ COLUMN = 200
 LAYOUT = {
 	'null_passthrough': (2, 420), 'passthrough': (7, 420),
 	'input': (0, 180), 'inference': (1, 180), 'detections': (2, 180), 'tracker': (3, 160),
-	'debug_boxes': (4, 250), 'debug_keypoints': (4, 60),
+	'debug_boxes': (4, 250), 'debug_table': (3, 160), 'debug_keypoints': (4, 60),
 	'transparent': (5, 350), 'overlay': (5, 160), 'preview': (6, 230), 'debug': (7, 230),
 	'tracks': (6, -100), 'out_tracks': (7, -100),
 	'joints': (6, -240), 'out_joints': (7, -240),
@@ -98,7 +98,7 @@ LAYOUT_RESULT_INFERENCE = {'matte': (5, 160), 'overlay': (5, 20), 'out_boxes': (
 	# Instances: a band under the CHOP outputs. instance_matte above instance_lookup (input order).
 	'instance_matte': (5, -680), 'instance_colors': (4, -820), 'instance_lookup': (5, -820),
 	'instances': (6, -750), 'out_instances': (7, -750)}
-DOCKED = ('rtmw_info_callbacks', 'channels_callbacks', 'track_channels_callbacks', 'scores_callbacks', 'instance_colors_callbacks', 'instances_pixel', 'tracker/script_tracks_callbacks',
+DOCKED = ('debug_table_callbacks', 'rtmw_info_callbacks', 'channels_callbacks', 'track_channels_callbacks', 'scores_callbacks', 'instance_colors_callbacks', 'instances_pixel', 'tracker/script_tracks_callbacks',
 	'tracker/script_joints_callbacks', 'tracker/script_bones_callbacks')
 
 # Audio wrappers, same banding: the caption chain on top, the DAT outputs, then the CHOP outputs.
@@ -379,6 +379,32 @@ def _sources(comp, kind):
 	return {'tracks': comp.op('tracks').outputConnectors[0]}
 
 
+def _build_ocr_debug_table(comp, tracks):
+	"""A raw OCR table (id, class, conf, u1..v2, text, ...) in the tracker's columns, which is what
+	DebugBB draws: the label is the text and its confidence, the box the axis-aligned one."""
+	table = comp.create('scriptDAT', 'debug_table')
+	table.inputConnectors[0].connect(tracks)
+	comp.op('debug_table_callbacks').text = (
+		"import colorsys\n"
+		"def onCook(scriptOp):\n"
+		"\tsrc = scriptOp.inputs[0]\n"
+		"\tscriptOp.clear()\n"
+		"\tscriptOp.appendRow(['track_id', 'label', 'score', 'cx', 'cy', 'w', 'h', 'x_left', 'x_right', 'y_top', 'y_bottom', 'r', 'g', 'b'])\n"
+		"\tif src.numRows < 2:\n"
+		"\t\treturn\n"
+		"\tcols = {c.val: i for i, c in enumerate(src.row(0))}\n"
+		"\tfor r in range(1, src.numRows):\n"
+		"\t\tget = lambda name: src[r, cols[name]].val\n"
+		"\t\tu1, v1, u2, v2 = (float(get(n)) for n in ('u1', 'v1', 'u2', 'v2'))\n"
+		"\t\tconf = float(get('conf'))\n"
+		"\t\tcolor = colorsys.hsv_to_rgb((r * 0.618) % 1.0, 0.7, 1.0)\n"
+		"\t\tlabel = get('text') + ' ' + str(round(conf * 100)) + '%'\n"
+		"\t\tscriptOp.appendRow([r - 1, label, round(conf, 3), round((u1 + u2) / 2, 4), round((v1 + v2) / 2, 4),\n"
+		"\t\t\tround(u2 - u1, 4), round(v2 - v1, 4), round(u1, 4), round(u2, 4), round(v2, 4), round(v1, 4)]\n"
+		"\t\t\t+ [round(c, 3) for c in color])\n")
+	return table.outputConnectors[0]
+
+
 def _build_visuals(comp, spec):
 	"""Build `overlay` (the visualizers, or the resized image result) and `preview`, a two-input
 	Switch: transparent when Debug Overlay is off, so the visualizers don't cook then."""
@@ -407,6 +433,8 @@ def _build_visuals(comp, spec):
 	boxes.par.Inputaspectratio.expr = 'parent().par.Inputaspectratio'
 	# DebugBB only reads its image input's resolution.
 	boxes.inputConnectors[0].connect(comp.op('null_passthrough'))
+	if spec.get('debug_adapter') == 'ocr':
+		sources['tracks'] = _build_ocr_debug_table(comp, sources['tracks'])
 	boxes.inputConnectors[1].connect(sources['tracks'])
 	if kind == 'boxes':
 		overlay = comp.create('nullTOP', 'overlay')

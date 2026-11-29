@@ -39,6 +39,8 @@ Per `TODO.md` and `CLAUDE.md`:
 
 ---
 
+**Done Nov 29 (interim):** the wrapper's `debug_table` Script DAT (spec key `debug_adapter: ocr`) turns the raw OCR rows into the tracker's columns, so DebugBB draws a colour box and the text with its confidence per line. Boxes are axis-aligned; rotated quads and a label colour readable on light images are still open. Measured Nov 29: 5.5 ms per cook with TensorRT (detector 1.2, recognizer 1.4, decode 3.75; 5 lines, 1280x720).
+
 ## Phase 3: Line Tracking (Hold Text Steady)
 
 Currently `PaddleOCR` has no tracking—rows are per-frame reading order, so box IDs and text flicker on live video.
