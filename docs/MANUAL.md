@@ -362,19 +362,32 @@ over the input image or on its own stage. It is single-person: it follows the fi
    allows using a character in your project, not redistributing it. The character imports and binds
    itself; **Status** says what happened (for example "65 bones bound"). **Load Character** repeats it.
 
+**Other characters.** Any rigged humanoid FBX works if it stands upright facing +Z (the front view),
+its left side at +X, like a Mixamo export; a T-pose or A-pose rest is fine. Its bones are matched to
+Mixamo's by where they sit, not by name: the lowest bones are the feet, the furthest out the hands,
+the highest the head, and the long bones along each limb are the thigh, shin, upper arm and forearm.
+**Status** says how many were mapped ("119 bones bound; 64 bones auto-mapped") and what it couldn't
+find. The result is the `mapping` table inside the COMP (your bone, its Mixamo name): edit a row to
+fix a bone, blank its Mixamo cell to leave it still, and **Load Character** keeps your edits.
+**Auto-Map Bones** starts over. Bones the map leaves out (IK controls, twist and helper bones) stay
+in their rest pose. If the character faces away, Status says so: rotate it 180 in y in your DCC.
+
 **Outputs:** TOP 1 is the character on a transparent background; TOP 2 is the character over the
 input image (Over Image) or the render alone (Center); the CHOP carries every bone's rotation
-(`<bone>_rx/ry/rz`) plus `root_tx/ty/tz`, for your own rig or render.
+(`<bone>_rx/ry/rz`) plus `root_tx/ty/tz`, and Match Proportions' bone scales and pre-transforms, for
+your own rig or render.
 
 **Parameters**
 
 | Parameter | What it does |
 |---|---|
 | FBX File / Load Character / Status | The character, and what the last load did |
+| Auto-Map Bones | Maps a non-Mixamo rig's bones again from their rest positions, replacing edits in `mapping` |
 | Placement | **Over Image**: drawn over the person in the picture, by a camera that matches Image FOV. **Center**: stays at the origin, seen by a fixed camera, at Center Resolution |
 | Image FOV | Horizontal field of view assumed for the input camera. It is a guess per video: if the character looks too big or small, or drifts as the person moves in depth, adjust it |
 | Mirror | Center only: swap left and right, for a mirrored (selfie) camera image |
 | Placement Smoothing | Smooths the character's position over the image (depth is the noisiest part); 0 = raw |
+| Match Proportions | Reshapes the character to the person: their shoulder and hip widths and arm and leg lengths, measured over a couple of seconds, so its joints land on theirs. 0 = the character keeps its own proportions (a cartoon character's long arms stay long) |
 | Capture Rest Pose | Re-reads the character's rest pose; only needed if you edit the rig inside `fbx` |
 
 **Smoothing page**

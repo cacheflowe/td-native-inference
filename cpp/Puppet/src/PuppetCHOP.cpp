@@ -99,6 +99,17 @@ bool PuppetCHOP::cook(CHOP_OutputInfo* info, const OP_Inputs* inputs) {
 	s.twistCutoff = inputs->getParDouble("Twistcutoff");
 	s.limits = inputs->getParInt("Kneelimits") != 0;
 	s.relaxUnseen = inputs->getParInt("Relaxunseen") != 0;
+	s.matchProportions = inputs->getParDouble("Matchproportions");
+	s.footLock = inputs->getParInt("Footlock") != 0;
+	s.autoFloor = inputs->getParInt("Autofloor") != 0;
+	s.floorHeight = inputs->getParDouble("Floorheight");
+	s.lockSpeed = inputs->getParDouble("Lockspeed");
+	s.legIk = inputs->getParInt("Legik") != 0;
+	s.depthScale = inputs->getParDouble("Depthscale");
+	s.leadMs = inputs->getParDouble("Leadms");
+	s.rotCutoff = inputs->getParDouble("Rotcutoff");
+	s.rotSpeed = inputs->getParDouble("Rotspeed");
+	s.rotSlope = std::max(0.01, inputs->getParDouble("Rotslope"));
 	if (const OP_TimeInfo* time = inputs->getTimeInfo())
 		if (time->rate > 0) s.time = double(time->absFrame) / time->rate;
 	if (const OP_TOPInput* top = inputs->getParTOP("Image")) {
@@ -220,6 +231,21 @@ void PuppetCHOP::setupParameters(OP_ParameterManager* manager, void*) {
 		np.help = "Smooths root_tx/ty/tz (depth from the image is the noisiest). 0 = raw.";
 		check(manager->appendFloat(np));
 	}
+	{
+		OP_NumericParameter np("Matchproportions");
+		np.label = "Match Proportions";
+		np.page = "Puppet";
+		np.defaultValues[0] = 0.0;
+		np.minSliders[0] = 0.0;
+		np.maxSliders[0] = 1.0;
+		np.minValues[0] = 0.0;
+		np.maxValues[0] = 1.0;
+		np.clampMins[0] = np.clampMaxes[0] = true;
+		np.help = "Body rigs: reshape the character to the tracked person's shoulder and hip widths and limb lengths "
+			"(measured over a few seconds), so its joints land on theirs. 0 = the character's own proportions. Bones "
+			"stretch (<bone>_sx/sy/sz) and their children undo it in their pre-transform (<bone>_ptx..psz).";
+		check(manager->appendFloat(np));
+	}
 	// Smoothing: a One Euro filter (like the Filter CHOP's) on the world landmarks, the hand's points
 	// relative to its wrist; then the hand-driven rolls on their own.
 	struct Num {
@@ -235,6 +261,20 @@ void PuppetCHOP::setupParameters(OP_ParameterManager* manager, void*) {
 		{"Smoothspeed", "Speed Coefficient", 4.0, 0.0, 20.0,
 			"How fast the cutoff rises with speed (metres per second): higher follows quick moves more closely."},
 		{"Smoothslope", "Slope Cutoff (Hz)", 1.0, 0.1, 5.0, "Smooths the speed the filter reacts to."},
+		{"Leadms", "Lead (ms)", 0.0, 0.0, 200.0,
+			"Prediction lead: the rotations and the placed root are extrapolated ahead by their smoothed velocity "
+			"(capped, and only while moving), to make up for the pipeline's latency. Set it to the measured latency "
+			"(the Latency Loop). 0 = off."},
+		{"Depthscale", "Depth Cutoff Scale", 0.5, 0.05, 1.0,
+			"The tracked landmarks' depth is 2 to 4 times noisier than their x and y. This scales the Landmark Cutoff and "
+			"Speed Coefficient for depth alone: lower is steadier in depth (and slower to follow it). 1 = the same as x and y."},
+		{"Rotcutoff", "Rotation Cutoff (Hz)", 1.5, 0.0, 10.0,
+			"One Euro filter on every bone's rotation (quaternions: no Euler wrap): the cutoff while a bone is nearly still. "
+			"Lower is smoother. 0 = off."},
+		{"Rotspeed", "Rotation Speed Coefficient", 2.0, 0.0, 10.0,
+			"How fast the rotation cutoff rises with a bone's angular speed (Hz per radian/second): higher follows quick "
+			"moves with less lag."},
+		{"Rotslope", "Rotation Slope Cutoff (Hz)", 1.0, 0.1, 5.0, "Smooths the angular speed the filter reacts to."},
 		{"Twistcutoff", "Hand Roll Cutoff (Hz)", 2.0, 0.0, 5.0,
 			"Smooths the forearms', hands' and fingers' roll, which comes from the short knuckle line, and holds it "
 			"while that line is unreliable (a hand seen edge-on, or not seen). 0 = off."},
@@ -258,6 +298,56 @@ void PuppetCHOP::setupParameters(OP_ParameterManager* manager, void*) {
 		np.defaultValues[0] = 1;
 		np.help = "Knees bend like hinges, within a natural range: depth noise can't bend them backward or sideways.";
 		check(manager->appendToggle(np));
+	}
+	{
+		OP_NumericParameter np("Footlock");
+		np.label = "Foot Lock";
+		np.page = "Smoothing";
+		np.defaultValues[0] = 0;
+		np.help = "A foot resting on the floor stays where it landed: the root moves to keep it there, so a planted foot "
+			"doesn't slide. Over Image body rigs. Adds lock_l, lock_r and floor_y channels.";
+		check(manager->appendToggle(np));
+	}
+	{
+		OP_NumericParameter np("Autofloor");
+		np.label = "Auto Floor";
+		np.page = "Smoothing";
+		np.defaultValues[0] = 1;
+		np.help = "The floor is the lowest sole seen so far (rising slowly). Off: use Floor Height.";
+		check(manager->appendToggle(np));
+	}
+	{
+		OP_NumericParameter np("Floorheight");
+		np.label = "Floor Height (m)";
+		np.page = "Smoothing";
+		np.defaultValues[0] = 0.0;
+		np.minSliders[0] = -3.0;
+		np.maxSliders[0] = 3.0;
+		np.help = "Foot Lock's floor in the placed space (metres, the character's legs taken as 0.9 m), when Auto Floor is "
+			"off. The floor_y channel shows where Auto Floor settled.";
+		check(manager->appendFloat(np));
+	}
+	{
+		OP_NumericParameter np("Legik");
+		np.label = "Leg IK";
+		np.page = "Smoothing";
+		np.defaultValues[0] = 1;
+		np.help = "With Foot Lock: bend the legs (two-bone IK) so both planted feet reach their anchors; the root alone "
+			"can only satisfy one. The foot keeps its orientation.";
+		check(manager->appendToggle(np));
+	}
+	{
+		OP_NumericParameter np("Lockspeed");
+		np.label = "Lock Speed (m/s)";
+		np.page = "Smoothing";
+		np.defaultValues[0] = 0.3;
+		np.minSliders[0] = 0.05;
+		np.maxSliders[0] = 1.0;
+		np.minValues[0] = 0.01;
+		np.clampMins[0] = true;
+		np.help = "Foot Lock: a foot moving slower than this (measured over 0.1 s) can lock; it lets go at 1.67 times this. "
+			"The placed feet jitter by a few centimetres, so very low values never lock.";
+		check(manager->appendFloat(np));
 	}
 	{
 		OP_NumericParameter np("Relaxunseen");

@@ -29,14 +29,16 @@ MixamoPuppet.tox
                  1. read the person's row -> {landmark: [x, y, z]}, {landmark: (u, v, conf)}
                  2. solve                  -> {bone: (rx, ry, rz)} local Euler, every bone
                  3. place                  -> root_tx/ty/tz (Over Image)
-              -> rotations (Null CHOP): <bone>_rx/ry/rz, root_tx/ty/tz, mirror
-  fbx (FBX COMP): every bone's rx/ry/rz is an expression on `rotations`; the COMP's tx/ty/tz too
+              -> rotations (Null CHOP): <bone>_rx/ry/rz, root_tx/ty/tz, mirror, the reshape's
+                 <bone>_sx/sy/sz and <child>_ptx../psx..
+  fbx (FBX COMP): every bone's rx/ry/rz is an expression on `rotations`, the reshape's scales and
+                  pre-transforms and the COMP's tx/ty/tz too
   render: camera_image (at the origin, horizontal FOV = Image FOV) or a fixed Center camera
 ```
 
 The solver only outputs rotations. TouchDesigner's FBX COMP does the skinning: the bones are Null
-COMPs, the meshes deform with them on the GPU. Bone *lengths* never change, so the character keeps
-its own proportions whatever the person's are; only the root moves (placement).
+COMPs, the meshes deform with them on the GPU. Bone lengths change only with **Match Proportions**
+(below); otherwise the character keeps its own proportions whatever the person's are.
 
 ## The rig
 
@@ -147,6 +149,38 @@ the Mixamo `Arm` bones and its hips at `UpLeg`, not at `Shoulder` / `Hips`.
 The torso shares a primary (hips to shoulders) but rolls from two different lines. Twisting at the
 waist turns the chest against the hips, and the spine bones split that twist between them.
 
+### Other rigs: the auto map
+
+The solver only knows Mixamo names, so a rig from elsewhere is renamed on the way in:
+`python/bone_map.py` (`auto_map`, embedded in the tox as the `bone_map` DAT) maps its bones onto
+Mixamo's from the rest pose's joint positions, and `puppet_runtime.rest_rows` writes mapped bones
+into `rest_pose` under their Mixamo names (`bind_bones` binds each to its Mixamo channel). Unmapped
+bones keep their own names and get rest rotations. The map, in order:
+
+- **the body** is the biggest bone tree (IK controls often sit in trees of their own);
+- **feet**: the lowest leaf either side of x = 0; **Hips** is their common parent;
+- **legs**: along Hips -> foot, the two longest adjacent segments are thigh and shin (UpLeg, Leg,
+  Foot), then ToeBase and Toe_End; the toes say which way the character faces;
+- **arms**: the leaf furthest out either side, above the hips; their common parent is **Spine2**,
+  the two longest segments are upper arm and forearm (Arm, ForeArm, Hand) and the bone before is
+  Shoulder; Spine / Spine1 are the bones between Hips and Spine2 nearest 1/3 and 2/3 of the height;
+- **head**: the highest leaf under Spine2 off the arms; its parent is Head, the first bone after
+  Spine2 Neck;
+- **fingers**: each chain under the hand, the last four bones as 1-4, named by the words in it
+  (thumb, index, middle, ring, pinky / little), else by position (front to back, thumb first).
+
+A bone sitting exactly on its parent (a zero-length helper null) is merged into it: the parent gets
+the name and carries the child. The table is editable (`mapping`), and Load Character keeps it
+while every bone in it exists.
+
+Two rest-pose rules make other rigs solvable: a bone whose parent isn't a bone (a control COMP)
+and the mapped Hips (the solver finds its prefix on a root `...Hips`) become roots in `rest_pose`,
+their values taken from their world transform at rest. That matches TD's drawing only while those
+parents translate, which holds for the usual groups and root controls.
+
+The test is `tests/test_bone_map.py` (the synthetic rig with opaque names, helper nulls, controls,
+facing -Z; and the dumped Y Bot and FIT reference skeletons from `build/skeletons.json`).
+
 ### Mirror and missing hands
 
 - **Mirror** swaps every `left_` / `right_` name and negates x before solving. The left bones then
@@ -179,6 +213,47 @@ the noisiest axis.
 
 The FOV is a guess per video. A wrong FOV makes the character too big or small, and it drifts in
 depth as the person moves.
+
+## Match Proportions
+
+With the rig's own proportions, its joints can't all land on the person's: on the dancer clip
+(1920 wide), the Y Bot's placement joints sat a median 26 px from their keypoints, against 11 px for
+MediaPipe's own 3D landmarks fitted the same way. The Y Bot's shoulders are 20% wider and its
+forearms 27% longer than the dancer's (relative to the torso), its hips 12% narrower. Image FOV
+hardly mattered (25 to 90 degrees: 25 to 28 px).
+
+`measureProportions` takes six ratios each frame, person over rig, every length relative to the
+torso (mid-shoulders to mid-hips), so the overall size stays the character's (placement handles size
+through depth): shoulder width (Arm to Arm), hip width (UpLeg to UpLeg), upper arm, forearm, thigh
+and shin (both sides averaged). They are measured on the world landmarks before Relax Unseen Limbs,
+so only real joints count, clamped to 0.6 to 1.6, and averaged exponentially (2 s time constant; the
+first measurement of a new track is taken as is).
+
+**Stretch, don't move.** The first version moved the joints (the children's translation). The mesh
+is skinned to the bones, so each part kept its length and the parts came apart: the shin left the
+knee, the forearm the elbow (plain on the FIT reference, whose bones are rigid pieces). Now
+`reshapePlan` picks, once per rig, a bone to *scale* along one of its local axes per proportion:
+
+| Proportion | Scaled bone, axis |
+|---|---|
+| hip width | Hips, its local axis nearest the hips' left-right line |
+| shoulder width | each Arm's parent (the clavicle), when the Arm is its only child; axis nearest left-right |
+| upper arm, forearm, thigh, shin | Arm, ForeArm, UpLeg, Leg, the axis along the segment (aligned within ~25 degrees) |
+
+The scaled bone's mesh stretches with it. Its children inherit the scale, which would stretch and,
+once they rotate, shear them, so each child undoes it in its **pre-transform**: TD draws a COMP as
+`parent * pre * T R S`, and `pre = translate(t * (1 - 1/s)), scale(1/s)` puts the child at the
+stretched `s * t` with an unscaled frame. A gain per item turns the measured ratio into the axis scale
+(a width's stretch only partly points sideways; a segment's child may sit off the axis). Where no bone
+qualifies (an arm straight off the chest), that joint is translated as before (`<bone>_tx/ty/tz`).
+`reshape` applies the ratios: the scales, and the rest pose as drawn (children of scaled bones at
+`s * t`), on which the solve and the placement run. Every channel goes out whatever the setting, so
+the binding doesn't depend on it; `test_match_proportions_lands_on_the_keypoints` checks that no
+drawn bone is sheared and only the scaled ones are scaled.
+
+The parameter blends (0 to 1): a character with very different proportions can look stretched. On the replay clip, with placement unsmoothed, the Y Bot goes
+from 16.5 to 13.2 px median, and the synthetic rig with limbs 30% too long from 24.8 to 13.3 px
+(the unstretched rig's 13.2): `test_match_proportions_lands_on_the_keypoints`.
 
 ## The rigged hand
 

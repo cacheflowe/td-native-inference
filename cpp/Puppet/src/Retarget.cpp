@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <limits>
 
 namespace puppet {
 
@@ -637,6 +638,136 @@ std::vector<Vec3> solve(const Rig& rig, const Landmarks& landmarks, bool mirror,
 	return out;
 }
 
+std::vector<Vec3> forwardPositions(const Rig& rig, const std::vector<Vec3>& rot) {
+	const Mat3 eye = Mat3::identity();
+	const int n = (int)rig.bones.size();
+	std::vector<Mat3> world(n, eye);
+	std::vector<Vec3> pos(n, Vec3{0, 0, 0});
+	if ((int)rot.size() != n) return pos;
+	for (int i : rig.order) {
+		const int p = rig.parent[i];
+		const Mat3& parentWorld = p >= 0 ? world[p] : eye;
+		world[i] = mul(parentWorld, eulerXyz(rot[i][0], rot[i][1], rot[i][2]));
+		const Vec3& t = rig.bones[i].t;
+		pos[i] = p >= 0 ? add(pos[p], mul(mul(parentWorld, t), rig.worldScale[p])) : t;
+	}
+	return pos;
+}
+
+void RotationFilter::apply(std::vector<Vec3>& rot, double dt, std::vector<Vec3>* beforeLead) {
+	if (beforeLead) *beforeLead = rot;
+	if (!active()) return;
+	const bool fresh = bones.size() != rot.size() || dt <= 0.0 || dt > 0.25;
+	if (fresh) bones.assign(rot.size(), State{});
+	const double pi = 3.14159265358979323846;
+	auto alpha = [&](double hz) { return 1.0 / (1.0 + 1.0 / (2.0 * pi * hz * dt)); };
+	for (size_t i = 0; i < rot.size(); ++i) {
+		State& s = bones[i];
+		Quat raw = quat(eulerXyz(rot[i][0], rot[i][1], rot[i][2]));
+		if (fresh || (s.q[0] == 0 && s.q[1] == 0 && s.q[2] == 0 && s.q[3] == 0)) {
+			s.q = raw;
+			s.speed = 0.0;
+			s.omega = {0, 0, 0};
+			if (beforeLead) (*beforeLead)[i] = rot[i];
+			continue;
+		}
+		double d = s.q[0] * raw[0] + s.q[1] * raw[1] + s.q[2] * raw[2] + s.q[3] * raw[3];
+		if (d < 0) {	// the same rotation, the near side
+			for (double& c : raw) c = -c;
+			d = -d;
+		}
+		const double angle = 2.0 * std::acos(std::min(1.0, d));
+		const Quat before = s.q;
+		if (cutoff > 0.0) {
+			s.speed += alpha(slopeCutoff) * (angle / dt - s.speed);
+			const double a = alpha(std::min(cutoff + speed * s.speed, maxCutoff));
+			Quat q;	// nlerp: the angles between frames are small
+			for (int k = 0; k < 4; ++k) q[k] = s.q[k] + a * (raw[k] - s.q[k]);
+			s.q = normalized(q);
+		} else {
+			s.q = raw;
+		}
+		if (lead <= 0.0) {
+			if (cutoff > 0.0) rot[i] = toEulerXyz(matrix(s.q));
+			if (beforeLead) (*beforeLead)[i] = rot[i];
+			continue;
+		}
+		if (beforeLead) (*beforeLead)[i] = toEulerXyz(matrix(s.q));
+		// Angular velocity of the filtered rotation this frame: the turn from `before` to s.q, as a rotation
+		// vector (parent frame), smoothed.
+		const Quat& a = before;
+		const Quat& b = s.q;
+		const double w = b[0] * a[0] + b[1] * a[1] + b[2] * a[2] + b[3] * a[3];			// b * conj(a)
+		Quat t = {w, a[0] * b[1] - b[0] * a[1] + (b[3] * a[2] - b[2] * a[3]), a[0] * b[2] - b[0] * a[2] + (b[1] * a[3] - b[3] * a[1]),
+			a[0] * b[3] - b[0] * a[3] + (b[2] * a[1] - b[1] * a[2])};
+		if (t[0] < 0)
+			for (double& c : t) c = -c;
+		const double sine = std::sqrt(t[1] * t[1] + t[2] * t[2] + t[3] * t[3]);
+		const double turn = 2.0 * std::atan2(sine, t[0]);
+		Vec3 v{0, 0, 0};
+		if (sine > 1e-12)
+			for (int k = 0; k < 3; ++k) v[k] = t[k + 1] / sine * turn / dt;
+		const double av = alpha(velocityCutoff);
+		for (int k = 0; k < 3; ++k) s.omega[k] += av * (v[k] - s.omega[k]);
+		const double speedNow = norm(s.omega);
+		const double gate = std::min(1.0, std::max(0.0, (speedNow - 0.2) / 0.8));	// ramps in from 0.2 to 1 rad/s
+		const double ahead = std::min(speedNow * lead * gate, maxLead);
+		Quat out = s.q;
+		if (speedNow > 1e-9 && ahead > 0.0) {
+			const double half = ahead / 2.0, sn = std::sin(half) / speedNow;
+			const Quat r = {std::cos(half), s.omega[0] * sn, s.omega[1] * sn, s.omega[2] * sn};	// rotation by `ahead` about omega
+			out = normalized({r[0] * s.q[0] - r[1] * s.q[1] - r[2] * s.q[2] - r[3] * s.q[3],
+				r[0] * s.q[1] + r[1] * s.q[0] + r[2] * s.q[3] - r[3] * s.q[2],
+				r[0] * s.q[2] - r[1] * s.q[3] + r[2] * s.q[0] + r[3] * s.q[1],
+				r[0] * s.q[3] + r[1] * s.q[2] - r[2] * s.q[1] + r[3] * s.q[0]});
+		}
+		rot[i] = toEulerXyz(matrix(out));
+	}
+}
+
+void legIK(const Rig& rig, std::vector<Vec3>& rot, const std::string& side, const Vec3& delta) {
+	const int hip = rig.find(side + "UpLeg"), knee = rig.find(side + "Leg"), ankle = rig.find(side + "Foot");
+	if (hip < 0 || knee < 0 || ankle < 0 || rig.parent[knee] != hip || rig.parent[ankle] != knee) return;
+	if (norm(delta) < 1e-9 || rot.size() != rig.bones.size()) return;
+	const Mat3 eye = Mat3::identity();
+	const int n = (int)rig.bones.size();
+	std::vector<Mat3> world(n, eye);
+	std::vector<Vec3> pos(n, Vec3{0, 0, 0});
+	for (int i : rig.order) {
+		const int p = rig.parent[i];
+		const Mat3& parentWorld = p >= 0 ? world[p] : eye;
+		world[i] = mul(parentWorld, eulerXyz(rot[i][0], rot[i][1], rot[i][2]));
+		const Vec3& t = rig.bones[i].t;
+		pos[i] = p >= 0 ? add(pos[p], mul(mul(parentWorld, t), rig.worldScale[p])) : t;
+	}
+	const Vec3 H = pos[hip], K = pos[knee], A = pos[ankle];
+	const double l1 = norm(sub(K, H)), l2 = norm(sub(A, K));
+	if (l1 < 1e-9 || l2 < 1e-9) return;
+	Vec3 toTarget = sub(add(A, delta), H);
+	double reach = norm(toTarget);
+	if (reach < 1e-9) return;
+	const Vec3 u = mul(toTarget, 1.0 / reach);
+	reach = std::min(std::max(reach, std::abs(l1 - l2) + 1e-4 * (l1 + l2)), (l1 + l2) * 0.9999);
+	// The knee stays on the side it bends toward now (the thigh's offset from the hip-to-target line).
+	const Vec3 kh = sub(K, H);
+	auto pole = unit(sub(kh, mul(u, dot(kh, u))));
+	if (!pole || norm(sub(kh, mul(u, dot(kh, u)))) < 1e-4 * l1)	// a straight leg: bend toward the camera
+		pole = unit(sub(Vec3{0, 0, 1}, mul(u, u[2])));
+	if (!pole) return;
+	const double a = (l1 * l1 - l2 * l2 + reach * reach) / (2.0 * reach);
+	const double h = std::sqrt(std::max(0.0, l1 * l1 - a * a));
+	const Vec3 newKnee = add(H, add(mul(u, a), mul(*pole, h)));
+	const Vec3 newAnkle = add(H, mul(u, reach));
+	const Mat3 turnThigh = swing(kh, sub(newKnee, H));
+	const Mat3 thigh = mul(turnThigh, world[hip]);
+	const Mat3 turnShin = swing(mul(turnThigh, sub(A, K)), sub(newAnkle, newKnee));
+	const Mat3 shin = mul(turnShin, mul(turnThigh, world[knee]));
+	const int up = rig.parent[hip];
+	rot[hip] = toEulerXyz(mul(transpose(up >= 0 ? world[up] : eye), thigh));
+	rot[knee] = toEulerXyz(mul(transpose(thigh), shin));
+	rot[ankle] = toEulerXyz(mul(transpose(shin), world[ankle]));	// the foot keeps its world orientation
+}
+
 // ---------------------------------------------------------------- placement
 
 const PlaceJoints& mixamoPlaceJoints() {
@@ -705,6 +836,200 @@ std::optional<Vec3> place(const Rig& rig, const std::vector<Vec3>& positions, co
 	}
 	if (!(t[2] < 0)) return std::nullopt;	// behind the camera: no usable fit
 	return t;
+}
+
+// ---------------------------------------------------------------- proportions
+
+namespace {
+
+// Per proportion: the person's two landmarks (left side; widths: left and right) and the rig's two
+// bones, short names; limbs are measured on both sides.
+struct Segment {
+	const char *a, *b, *boneA, *boneB;
+	bool width;
+};
+const Segment kSegments[NumProportions] = {
+	{"left_shoulder", "right_shoulder", "LeftArm", "RightArm", true},
+	{"left_hip", "right_hip", "LeftUpLeg", "RightUpLeg", true},
+	{"shoulder", "elbow", "Arm", "ForeArm", false},
+	{"elbow", "wrist", "ForeArm", "Hand", false},
+	{"hip", "knee", "UpLeg", "Leg", false},
+	{"knee", "ankle", "Leg", "Foot", false},
+};
+
+
+}  // namespace
+
+Proportions measureProportions(const Rig& rig, const Landmarks& world) {
+	Proportions out;
+	out.fill(std::numeric_limits<double>::quiet_NaN());
+	auto lm = [&](const std::string& n) { auto it = world.find(n); return it == world.end() ? nullptr : &it->second; };
+	const Vec3 *ls = lm("left_shoulder"), *rs = lm("right_shoulder"), *lh = lm("left_hip"), *rh = lm("right_hip");
+	const Vec3 *bls = rig.pos("LeftArm"), *brs = rig.pos("RightArm"), *blh = rig.pos("LeftUpLeg"), *brh = rig.pos("RightUpLeg");
+	if (!ls || !rs || !lh || !rh || !bls || !brs || !blh || !brh) return out;
+	const double torso = norm(sub(mid(*ls, *rs), mid(*lh, *rh)));
+	const double rigTorso = norm(sub(mid(*bls, *brs), mid(*blh, *brh)));
+	if (torso <= 1e-9 || rigTorso <= 1e-9) return out;
+	for (int k = 0; k < NumProportions; ++k) {
+		const Segment& s = kSegments[k];
+		double person = 0.0, rigLength = 0.0;
+		int sides = 0;
+		for (const char* side : {"Left", "Right"}) {
+			const std::string mp = side[0] == 'L' ? "left_" : "right_";
+			const Vec3 *a = lm(s.width ? s.a : mp + s.a), *b = lm(s.width ? s.b : mp + s.b);
+			const Vec3 *ra = rig.pos(s.width ? s.boneA : side + std::string(s.boneA));
+			const Vec3 *rb = rig.pos(s.width ? s.boneB : side + std::string(s.boneB));
+			if (!a || !b || !ra || !rb) continue;
+			person += norm(sub(*a, *b));
+			rigLength += norm(sub(*ra, *rb));
+			++sides;
+			if (s.width) break;
+		}
+		if (sides && rigLength > 1e-9) out[k] = (person / torso) / (rigLength / rigTorso);
+	}
+	return out;
+}
+
+namespace {
+
+// The child of `top` on the way down to `bone` (bone itself when it is a direct child), or -1.
+int childToward(const Rig& rig, int top, int bone) {
+	for (int i = bone; i >= 0; i = rig.parent[i])
+		if (rig.parent[i] == top) return i;
+	return -1;
+}
+
+Vec3 axisOf(const Mat3& m, int a) { return {m.m[0][a], m.m[1][a], m.m[2][a]}; }
+
+// The local axis of `bone` most along `dir` (world), and that alignment.
+std::pair<int, double> alongAxis(const Rig& rig, int bone, const Vec3& dir) {
+	int best = 0;
+	double align = 0.0;
+	for (int a = 0; a < 3; ++a) {
+		const double d = std::abs(dot(axisOf(rig.worldRot[bone], a), dir));
+		if (d > align) align = d, best = a;
+	}
+	return {best, align};
+}
+
+Vec3 unitOr0(const Vec3& v) {
+	const double n = norm(v);
+	return n > 1e-12 ? mul(v, 1.0 / n) : Vec3{0, 0, 0};
+}
+
+// The far joint translated by `d` (world, per unit of ratio - 1), in its parent's frame.
+std::optional<ReshapePlan::Item> translateItem(const Rig& rig, Proportion what, int bone, const Vec3& d) {
+	const int p = rig.parent[bone];
+	if (p < 0) return std::nullopt;
+	const double s = rig.worldScale[p] != 0.0 ? rig.worldScale[p] : 1.0;
+	ReshapePlan::Item item{what, bone};
+	item.delta = mul(mul(transpose(rig.worldRot[p]), d), 1.0 / s);
+	return item;
+}
+
+}  // namespace
+
+ReshapePlan reshapePlan(const Rig& rig) {
+	ReshapePlan plan;
+	const int n = (int)rig.bones.size();
+	std::vector<int> children(n, 0);
+	for (int i = 0; i < n; ++i)
+		if (rig.parent[i] >= 0) ++children[rig.parent[i]];
+	auto add = [&](std::optional<ReshapePlan::Item> item) {
+		if (item) plan.items.push_back(*item);
+	};
+	// Widths. Hips: the Hips bone stretches sideways, carrying both legs. Shoulders: each arm's own
+	// parent (a clavicle) stretches, when the arm is its only child; else the arm moves.
+	for (Proportion what : {Hips, Shoulders}) {
+		const int l = rig.find(what == Hips ? "LeftUpLeg" : "LeftArm");
+		const int r = rig.find(what == Hips ? "RightUpLeg" : "RightArm");
+		if (l < 0 || r < 0) continue;
+		const Vec3 lateral = unitOr0(sub(rig.worldPos[l], rig.worldPos[r]));
+		const Vec3 c = mid(rig.worldPos[l], rig.worldPos[r]);
+		const int hips = rig.find("Hips");
+		if (what == Hips && hips >= 0) {
+			const int cl = childToward(rig, hips, l), cr = childToward(rig, hips, r);
+			const auto [axis, align] = alongAxis(rig, hips, lateral);
+			double h = 0.0, reach = 0.0;
+			if (cl >= 0 && cr >= 0)
+				for (int side = 0; side < 2; ++side) {
+					const int bone = side ? r : l, child = side ? cr : cl;
+					const Vec3 out = mul(lateral, side ? -1.0 : 1.0);
+					h += dot(sub(rig.worldPos[bone], c), out);
+					reach += dot(axisOf(rig.worldRot[hips], axis), out) * rig.bones[child].t[axis] * rig.worldScale[hips];
+				}
+			if (cl >= 0 && cr >= 0 && align > 0.8 && h > 0 && reach > 0.3 * h) {
+				ReshapePlan::Item item{Hips, hips};
+				item.axis = axis;
+				item.gain = h / reach;
+				plan.items.push_back(item);
+				continue;
+			}
+		}
+		for (int side = 0; side < 2; ++side) {
+			const int bone = side ? r : l;
+			const Vec3 out = mul(lateral, side ? -1.0 : 1.0);
+			const double h = dot(sub(rig.worldPos[bone], c), out);
+			const int p = rig.parent[bone];
+			if (what == Shoulders && p >= 0 && children[p] == 1) {
+				const auto [axis, align] = alongAxis(rig, p, lateral);
+				const double reach = dot(axisOf(rig.worldRot[p], axis), out) * rig.bones[bone].t[axis] * rig.worldScale[p];
+				if (align > 0.8 && h > 0 && reach > 0.3 * h) {
+					ReshapePlan::Item item{Shoulders, p};
+					item.axis = axis;
+					item.gain = h / reach;
+					plan.items.push_back(item);
+					continue;
+				}
+			}
+			add(translateItem(rig, what, bone, mul(out, h)));
+		}
+	}
+	// Limbs: the near joint's bone stretches along the segment.
+	for (Proportion what : {UpperArm, Forearm, Thigh, Shin})
+		for (const char* side : {"Left", "Right"}) {
+			const Segment& seg = kSegments[what];
+			const int a = rig.find(side + std::string(seg.boneA)), b = rig.find(side + std::string(seg.boneB));
+			if (a < 0 || b < 0) continue;
+			const Vec3 d = sub(rig.worldPos[b], rig.worldPos[a]);
+			const int child = childToward(rig, a, b);
+			if (child >= 0) {
+				const auto [axis, align] = alongAxis(rig, a, unitOr0(d));
+				const double reach = std::abs(rig.bones[child].t[axis]) * rig.worldScale[a];
+				if (align > 0.9 && reach > 1e-9) {
+					ReshapePlan::Item item{what, a};
+					item.axis = axis;
+					item.gain = norm(d) / reach;
+					plan.items.push_back(item);
+					continue;
+				}
+			}
+			add(translateItem(rig, what, b, d));
+		}
+	std::vector<char> scaled(n, 0), moved(n, 0);
+	for (const auto& item : plan.items) (item.axis >= 0 ? scaled : moved)[item.bone] = 1;
+	for (int i : rig.order) {
+		if (scaled[i]) plan.scaled.push_back(i);
+		if (rig.parent[i] >= 0 && scaled[rig.parent[i]]) plan.compensated.push_back(i);
+		if (moved[i]) plan.moved.push_back(i);
+	}
+	return plan;
+}
+
+Reshaped reshape(const Rig& rig, const ReshapePlan& plan, const Proportions& ratios) {
+	Reshaped out{rig.bones, std::vector<Vec3>(rig.bones.size(), Vec3{1, 1, 1})};
+	for (const auto& item : plan.items) {
+		const double k = ratios[item.what] > 0 ? ratios[item.what] : 1.0;
+		if (item.axis >= 0)
+			out.scale[item.bone][item.axis] = std::min(std::max(1.0 + item.gain * (k - 1.0), 0.25), 4.0);
+		else
+			out.bones[item.bone].t = add(out.bones[item.bone].t, mul(item.delta, k - 1.0));
+	}
+	for (int i : plan.compensated) {
+		const Vec3& s = out.scale[rig.parent[i]];
+		for (int a = 0; a < 3; ++a) out.bones[i].t[a] *= s[a];
+	}
+	return out;
 }
 
 // ---------------------------------------------------------------- hand rigs

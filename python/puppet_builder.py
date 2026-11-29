@@ -23,6 +23,8 @@ PAR_EXEC = '''def onValueChange(par, prev):
 def onPulse(par):
 	if par.name == 'Loadcharacter':
 		parent().op('component').module.load_character(parent())
+	elif par.name == 'Automap':
+		parent().op('component').module.bind(parent(), remap=True)
 	elif par.name == 'Capturerest':
 		parent().op('component').module.capture_rest(parent())
 '''
@@ -38,7 +40,7 @@ POSITIONS = {
 	'out_rotations': (600, -100), 'fbx': (400, 100), 'light': (400, 300), 'camera': (400, 450),
 	'camera_image': (400, 600), 'render': (600, 100), 'over': (800, 0), 'stage': (1000, 0),
 	'puppet': (800, 200), 'over_image': (1200, 0), 'component': (0, -300), 'par_exec': (0, -450),
-	'startup': (0, -600), 'rest_pose': (200, 100),
+	'startup': (0, -600), 'rest_pose': (200, 100), 'mapping': (200, 250), 'bone_map': (0, -750),
 }
 
 
@@ -82,8 +84,12 @@ def _puppet_chop(comp, name):
 
 def _pages(comp):
 	page = comp.appendCustomPage('Puppet')
-	wb._page_par(page, 'File', 'Fbxfile', 'FBX File', '', 'A Mixamo character (FBX, with skin). Loads when set.')
+	wb._page_par(page, 'File', 'Fbxfile', 'FBX File', '', 'A rigged humanoid (FBX, with skin): a Mixamo '
+		"character, or another rig, whose bones are mapped onto Mixamo's by position (the mapping table). "
+		'Loads when set.')
 	page.appendPulse('Loadcharacter', label='Load Character')
+	page.appendPulse('Automap', label='Auto-Map Bones')[0].help = ("Map a non-Mixamo rig's bones again from "
+		'their rest positions, replacing hand edits in the mapping table.')
 	status = wb._page_par(page, 'Str', 'Status', 'Status', '', 'What the last load did.')
 	status.readOnly = True
 	menu = page.appendMenu('Placement', label='Placement')[0]
@@ -95,6 +101,9 @@ def _pages(comp):
 	wb._page_par(page, 'Toggle', 'Mirror', 'Mirror', False, 'Center placement: swap left and right, for a mirrored (selfie) camera image.')
 	wb._page_par(page, 'Float', 'Placesmoothing', 'Placement Smoothing', 0.6,
 		"Smooths the character's position over the image (depth is the noisiest). 0 = raw.", 0.0, 0.99)
+	wb._page_par(page, 'Float', 'Matchproportions', 'Match Proportions', 1.0,
+		"Reshapes the character to the tracked person: their shoulder and hip widths and limb lengths (measured "
+		'over a few seconds), so its joints land on theirs. 0 = the character keeps its own proportions.', 0.0, 1.0)
 	size = page.appendWH('Resolution', label='Center Resolution')
 	size[0].default = size[0].val = 1280
 	size[1].default = size[1].val = 720
@@ -118,6 +127,7 @@ def build(parent_comp):
 	if position is not None:
 		comp.nodeX, comp.nodeY = position
 	wb._synced_dat(comp, 'component', 'python/puppet_runtime.py')
+	wb._synced_dat(comp, 'bone_map', 'python/bone_map.py')
 	_pages(comp)
 
 	image = comp.create('inTOP', 'in_image')
@@ -128,11 +138,12 @@ def build(parent_comp):
 	fbx = comp.create('fbxCOMP', 'fbx')
 	solver = _puppet_chop(comp, 'solver')
 	comp.create('tableDAT', 'rest_pose').clear()
+	comp.create('tableDAT', 'mapping').clear()
 	solver.par.Restpose = 'rest_pose'
 	for name in SMOOTHING_PARS:
 		_expr(solver.par[name], f'parent().par.{name}')
 	solver.par.Tracks, solver.par.Image = 'in_tracks', 'in_image'
-	for name in ('Placement', 'Fov', 'Mirror', 'Placesmoothing'):
+	for name in ('Placement', 'Fov', 'Mirror', 'Placesmoothing', 'Matchproportions'):
 		_expr(solver.par[name], f'parent().par.{name}')
 	rotations = comp.create('nullCHOP', 'rotations')
 	rotations.inputConnectors[0].connect(solver)
@@ -172,7 +183,7 @@ def build(parent_comp):
 	par_exec = comp.create('parameterexecuteDAT', 'par_exec')
 	par_exec.text = PAR_EXEC
 	_expr(par_exec.par.op, 'parent()')
-	par_exec.par.pars = 'Fbxfile Loadcharacter Capturerest'
+	par_exec.par.pars = 'Fbxfile Loadcharacter Automap Capturerest'
 	par_exec.par.valuechange = True
 	par_exec.par.onpulse = True
 	startup = comp.create('executeDAT', 'startup')
@@ -210,6 +221,7 @@ def export(comp, destination):
 		assert solver.OPType != 'cplusplusCHOP', ('[PuppetBuilder] the solver is a CPlusPlus CHOP loading a DLL by '
 			'path: restart TouchDesigner so it registers the Puppet CHOP, then rebuild')
 		copy.op('rest_pose').clear()	# the character's skeleton: Mixamo's too
+		copy.op('mapping').clear()
 		return wb.export(copy, destination)
 	finally:
 		holder.destroy()

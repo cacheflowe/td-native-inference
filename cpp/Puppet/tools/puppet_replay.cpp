@@ -1,5 +1,6 @@
 // C API over the puppet core for tests/test_puppet_cpp.py (ctypes): a rest-pose table and tracks
 // tables in (tab-separated text), channel names and values out.
+#include "FootLock.h"
 #include "Puppet.h"
 
 #include <algorithm>
@@ -109,6 +110,28 @@ EXPORT void pup_set_extra(void* h, double cutoff, double speedCoefficient, doubl
 	e.time = time;
 }
 
+EXPORT void pup_set_proportions(void* h, double amount) { ((Handle*)h)->extra.matchProportions = amount; }
+
+EXPORT void pup_set_footlock(void* h, int on, int autoFloor, double floor, double speed, int legIk) {
+	auto& e = ((Handle*)h)->extra;
+	e.footLock = on != 0;
+	e.autoFloor = autoFloor != 0;
+	e.floorHeight = floor;
+	if (speed > 0) e.lockSpeed = speed;
+	e.legIk = legIk != 0;
+}
+
+EXPORT void pup_set_lead(void* h, double ms) { ((Handle*)h)->extra.leadMs = ms; }
+
+EXPORT void pup_set_depthscale(void* h, double scale) { ((Handle*)h)->extra.depthScale = scale; }
+
+EXPORT void pup_set_rotfilter(void* h, double cutoff, double speed, double slope) {
+	auto& e = ((Handle*)h)->extra;
+	e.rotCutoff = cutoff;
+	e.rotSpeed = speed;
+	e.rotSlope = slope;
+}
+
 EXPORT void pup_set_relax(void* h, int relax) { ((Handle*)h)->extra.relaxUnseen = relax != 0; }
 
 EXPORT void pup_set_twist(void* h, double cutoff, double speedCoefficient) {
@@ -118,3 +141,27 @@ EXPORT void pup_set_twist(void* h, double cutoff, double speedCoefficient) {
 }
 
 EXPORT const char* pup_warning(void* h) { return ((Handle*)h)->solver.warning().c_str(); }
+
+// The foot lock alone (tests/test_foot_lock.py). in: per foot sole xyz, hip xyz, reach (14 doubles);
+// out: pelvis shift, then per foot locked, strength, target xyz (11 doubles).
+EXPORT void* fl_create() { return new puppet::FootLock(); }
+
+EXPORT void fl_destroy(void* h) { delete (puppet::FootLock*)h; }
+
+EXPORT void fl_update(void* h, double dt, int enabled, const double* in, double* out) {
+	std::array<puppet::FootInput, 2> f;
+	for (int s = 0; s < 2; ++s) {
+		const double* p = in + s * 7;
+		f[s].sole = {p[0], p[1], p[2]};
+		f[s].hip = {p[3], p[4], p[5]};
+		f[s].reach = p[6];
+	}
+	auto r = ((puppet::FootLock*)h)->update(f, dt, enabled != 0);
+	out[0] = r.pelvisShift;
+	for (int s = 0; s < 2; ++s) {
+		double* o = out + 1 + s * 5;
+		o[0] = r.feet[s].locked ? 1.0 : 0.0;
+		o[1] = r.feet[s].strength;
+		for (int i = 0; i < 3; ++i) o[2 + i] = r.feet[s].target[i];
+	}
+}

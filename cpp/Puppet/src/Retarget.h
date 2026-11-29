@@ -121,11 +121,46 @@ struct TwistFilter {
 	std::unordered_map<std::string, State> bones;
 };
 
+// Rotation smoothing: a One Euro filter on every bone's local rotation, as quaternions (geodesic, so no
+// Euler wrap or gimbal trouble). The cutoff (Hz) rises with the bone's angular speed: `cutoff` while
+// nearly still (it kills jitter), + `speed` per rad/s when moving (it keeps lag low), up to maxCutoff.
+// Off when cutoff <= 0. The speed itself is low-passed at slopeCutoff (Hz).
+struct RotationFilter {
+	double cutoff = 0.0, speed = 0.0, slopeCutoff = 1.0, maxCutoff = 30.0;
+	// Prediction lead (seconds): the output is turned ahead by the bone's smoothed angular velocity times
+	// this, to make up for the pipeline's latency. Only above a small speed (slower than ~0.2 rad/s the
+	// velocity is noise), and by at most maxLead radians per bone. Works with cutoff 0 too.
+	double lead = 0.0, velocityCutoff = 5.0, maxLead = 0.12;
+	bool active() const { return cutoff > 0.0 || lead > 0.0; }
+	void reset() { bones.clear(); }
+	// rotations: solve's local Euler degrees, replaced by the filtered (and led) ones. dt: seconds since
+	// the last call; <= 0 or over 0.25 s passes the input through and restarts.
+	// before (optional): the filtered rotations before the lead is added (the pose "now").
+	void apply(std::vector<Vec3>& rotations, double dt, std::vector<Vec3>* before = nullptr);
+
+private:
+	struct State {
+		std::array<double, 4> q{};	// w, x, y, z (filtered, not led)
+		double speed = 0.0;			// filtered angular speed, rad/s (drives the cutoff)
+		Vec3 omega{0, 0, 0};		// smoothed angular velocity of the filtered rotation, rad/s, world-frame of the parent
+	};
+	std::vector<State> bones;
+};
+
+// Every bone's posed position (the same forward kinematics solve does) from local Euler degrees.
+std::vector<Vec3> forwardPositions(const Rig& rig, const std::vector<Vec3>& rotations);
+
 // {bone: local Euler degrees} for every bone, aligned with rig.bones (indexed like it); bones
 // outside rig.order are left at {0, 0, 0}. positions (optional): each bone's posed position.
 // twist (optional, cutoff > 0): smooths each driven bone's roll (not hinges or blends).
 std::vector<Vec3> solve(const Rig& rig, const Landmarks& landmarks, bool mirror, std::vector<Vec3>* positions,
 	const std::vector<Target>& targets, const std::vector<Blend>& blends, TwistFilter* twist = nullptr);
+
+// Two-bone leg IK: moves a leg's ankle by `delta` (rig units, the space of solve's positions; the hip
+// stays) by turning the thigh and shin, the knee bending toward where it already bends; the foot keeps
+// its world orientation. `rotations` (solve's output) is edited in place. side: "Left" / "Right".
+// A delta past the leg's reach is clamped to it.
+void legIK(const Rig& rig, std::vector<Vec3>& rotations, const std::string& side, const Vec3& delta);
 
 // ---------------------------------------------------------------- placement
 
@@ -141,6 +176,44 @@ const PlaceJoints& mixamoPlaceJoints();
 // with fewer than three joints or a fit behind the camera.
 std::optional<Vec3> place(const Rig& rig, const std::vector<Vec3>& positions, const ImagePoints& image, double aspect,
 	double fov, const PlaceJoints& joints);
+
+// ---------------------------------------------------------------- proportions
+
+// Match Proportions: the person's shoulder and hip widths and limb segments, each relative to their
+// torso (mid-shoulders to mid-hips), over the rig's. The rig is reshaped in its rest pose so the
+// joints the keypoints sit on (Mixamo's Arm, ForeArm, Hand, UpLeg, Leg, Foot) are as far apart as
+// the person's; the torso, head and hands keep the character's size.
+enum Proportion { Shoulders, Hips, UpperArm, Forearm, Thigh, Shin, NumProportions };
+using Proportions = std::array<double, NumProportions>;	// person / rig; NaN = not measured
+
+// This frame's ratios (both sides averaged), NaN where a landmark is missing.
+Proportions measureProportions(const Rig& rig, const Landmarks& world);
+
+// How a rig is reshaped, decided once from its rest pose. Each proportion stretches one bone along
+// one of its local axes, so the mesh skinned to it stretches too (a femur gets longer); that bone's
+// children undo the scale in their pre-transform (TD: world = parent * pre * T R S), so they move
+// to the stretched position but keep their own shape. Where no bone lies along the segment (an
+// arm hanging straight off the chest), the far joint is translated instead.
+struct ReshapePlan {
+	struct Item {
+		Proportion what;
+		int bone;			// the scaled bone, or the translated one
+		int axis = -1;		// the scaled bone's local axis; -1: translate
+		double gain = 0.0;	// scale: the axis scale is 1 + gain * (ratio - 1)
+		Vec3 delta{};		// translate: the local t change per unit of (ratio - 1)
+	};
+	std::vector<Item> items;
+	// The bones each output carries, in rig order: scale, pre-transform (the scaled bones' children)
+	// and translation.
+	std::vector<int> scaled, compensated, moved;
+};
+ReshapePlan reshapePlan(const Rig& rig);
+
+struct Reshaped {
+	std::vector<BoneDef> bones;		// the rest pose as drawn: children of scaled bones at their new t
+	std::vector<Vec3> scale;		// per bone, (1, 1, 1) unless scaled
+};
+Reshaped reshape(const Rig& rig, const ReshapePlan& plan, const Proportions& ratios);
 
 // ---------------------------------------------------------------- hand rigs (hand_retarget)
 

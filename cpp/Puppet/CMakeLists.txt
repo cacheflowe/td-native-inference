@@ -14,7 +14,7 @@ if(MSVC)
 endif()
 
 # The solver (no TouchDesigner dependency): rig, targets, solve, place, the cook.
-add_library(puppet_core STATIC src/Retarget.cpp src/Puppet.cpp)
+add_library(puppet_core STATIC src/Retarget.cpp src/Puppet.cpp src/FootLock.cpp)
 target_include_directories(puppet_core PUBLIC src)
 target_compile_definitions(puppet_core PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 

@@ -10,6 +10,7 @@ Rigs: a synthetic Mixamo-named T-pose rig (below); build/ybot_rest.json (Y Bot) 
 build/hand_rest.json (the rigged hand) when present (Mixamo / Blender files aren't committed; their
 references are kept with the others and skipped without them).
 """
+import copy
 import ctypes
 import gzip
 import hashlib
@@ -34,7 +35,8 @@ RATE = 60.0	# the recordings step one clip frame per TD frame at 60 fps
 DEFAULTS = {'placement': 'image', 'mirror': 0, 'hand': 'any', 'fov': 50.0, 'smoothing': 0.6, 'cutoff': 1.5,
 	'speed': 4.0, 'slope': 1.0, 'twist': 2.0, 'limits': 1, 'relax': 1}
 PLAIN = dict(DEFAULTS, cutoff=0.0, twist=0.0, limits=0, relax=0)
-BODY_SETTINGS = {'defaults': DEFAULTS, 'center_mirror': dict(DEFAULTS, placement='center', mirror=1), 'plain': PLAIN}
+BODY_SETTINGS = {'defaults': DEFAULTS, 'center_mirror': dict(DEFAULTS, placement='center', mirror=1), 'plain': PLAIN,
+	'proportions': dict(DEFAULTS, match=1.0)}
 HAND_SETTINGS = {f'{hand}_{placement}': dict(DEFAULTS, hand=hand, placement=placement)
 	for hand in ('any', 'right', 'left') for placement in ('image', 'center')}
 
@@ -190,6 +192,7 @@ class CppEngine:
 				ctypes.c_double]
 			lib.pup_set_twist.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double]
 			lib.pup_set_relax.argtypes = [ctypes.c_void_p, ctypes.c_int]
+			lib.pup_set_proportions.argtypes = [ctypes.c_void_p, ctypes.c_double]
 			cls._lib = lib
 		return cls._lib
 
@@ -199,6 +202,7 @@ class CppEngine:
 		self.s = settings
 		self.lib().pup_set_twist(self.h, settings['twist'], 0.0)
 		self.lib().pup_set_relax(self.h, settings['relax'])
+		self.lib().pup_set_proportions(self.h, settings.get('match', 0.0))
 
 	def close(self):
 		self.lib().pup_destroy(self.h)
@@ -244,6 +248,76 @@ def _bone_matrices(channels):
 		if name[-3:] in ('_rx', '_ry', '_rz'):
 			out.setdefault(name[:-3], [0.0, 0.0, 0.0])['xyz'.index(name[-1])] = value
 	return {bone: euler_xyz(*r) for bone, r in out.items()}
+
+
+PLACE_JOINTS = [(f'{mp}_{j}', f'mixamorig_{side}{b}') for side, mp in (('Left', 'left'), ('Right', 'right'))
+	for j, b in (('shoulder', 'Arm'), ('elbow', 'ForeArm'), ('wrist', 'Hand'), ('hip', 'UpLeg'), ('knee', 'Leg'),
+		('ankle', 'Foot'))]
+
+
+def _posed(bones, channels, matrices=False):
+	"""World positions of the posed rig as the FBX COMP draws it (world = parent * pre * T R S): the
+	channels' rotations, scales (<bone>_sx/sy/sz), pre-transforms (<bone>_ptx../psx..), translations
+	(<bone>_tx/ty/tz where output, else the rest's) and root_tx/ty/tz. matrices: the 4x4 world
+	matrices instead."""
+	ch = dict(channels)
+	rot = _bone_matrices(channels)
+
+	def vec(n, names, default):
+		return np.array([ch.get(f'{n}_{a}', d) for a, d in zip(names, default)])
+
+	def affine(t=(0, 0, 0), r=np.eye(3), s=(1, 1, 1)):
+		m = np.eye(4)
+		m[:3, :3] = r @ np.diag(s)
+		m[:3, 3] = t
+		return m
+
+	root = affine(vec('root', ('tx', 'ty', 'tz'), (0, 0, 0)))
+	world = {}
+	pending = [n for n, b in bones.items() if not b['parent'] or b['parent'] not in bones]
+	children = {}
+	for n, b in bones.items():
+		children.setdefault(b['parent'], []).append(n)
+	while pending:
+		n = pending.pop()
+		b = bones[n]
+		s = b.get('s', 1.0)
+		s = s[0] if isinstance(s, (list, tuple)) else s
+		pre = affine(vec(n, ('ptx', 'pty', 'ptz'), (0, 0, 0)), s=vec(n, ('psx', 'psy', 'psz'), (1, 1, 1)))
+		local = affine(vec(n, ('tx', 'ty', 'tz'), b['t']), rot.get(n, euler_xyz(*b['r'])),
+			vec(n, ('sx', 'sy', 'sz'), (s, s, s)))
+		world[n] = world.get(b['parent'], root) @ pre @ local
+		pending += children.get(n, [])
+	return world if matrices else {n: m[:3, 3] for n, m in world.items()}
+
+
+def _reprojection_px(bones, settings, clip='holistic_gpu_dancer', settle=0.3):
+	"""Median distance (px) from the posed placement joints, through the Over Image camera, to their
+	keypoints, after `settle` seconds."""
+	engine = CppEngine(bones, settings)
+	tan_h = math.tan(math.radians(settings['fov']) / 2)
+	tan_v = tan_h * IMAGE[1] / IMAGE[0]
+	errors, start = [], None
+	try:
+		for time, text in frames(clip):
+			channels, _ = engine.cook(text, time)
+			start = time if start is None else start
+			if text is None or time - start < settle:
+				continue
+			rows = [line.split('	') for line in text.splitlines()]
+			if len(rows) < 2:
+				continue
+			row = dict(zip(rows[0], rows[1]))
+			pos = _posed(bones, channels)
+			for kp, bone in PLACE_JOINTS:
+				if float(row.get(f'pose_{kp}_conf', 0) or 0) < 0.5 or bone not in pos:
+					continue
+				q = pos[bone]
+				u, v = (q[0] / (-q[2] * tan_h) + 1) / 2, (q[1] / (-q[2] * tan_v) + 1) / 2
+				errors.append(math.hypot((u - float(row[f'pose_{kp}_x'])) * IMAGE[0], (v - float(row[f'pose_{kp}_y'])) * IMAGE[1]))
+	finally:
+		engine.close()
+	return float(np.median(errors))
 
 
 @unittest.skipUnless(DLL.exists(), f'{DLL} not built (cpp\\Puppet\\build.cmd)')
@@ -294,7 +368,51 @@ class Reference(unittest.TestCase):
 		finally:
 			engine.close()
 		self.assertIn('World Landmark Columns', warning)
-		self.assertEqual(len(channels), 3 * len(bones) + 4)	# the rest pose, root and mirror
+		# The rest pose, root and mirror, and Match Proportions' reshape: the synthetic rig scales Hips,
+		# both shoulders, arms, forearms, thighs and shins (11 bones) and pre-transforms their 13
+		# children (Spine and the UpLegs under Hips).
+		self.assertEqual(len(channels), 3 * len(bones) + 4 + 3 * 11 + 6 * 13)
+
+	def test_match_proportions_lands_on_the_keypoints(self):
+		"""The synthetic rig with arms and legs 30% too long lands far from the dancer's keypoints; reshaped
+		to the dancer, it lands where the unstretched rig matched does. Placement unsmoothed, so its lag
+		doesn't hide the difference."""
+		base = dict(DEFAULTS, smoothing=0.0)
+		matched = dict(base, match=1.0)
+		bones = synthetic_rig()
+		long = copy.deepcopy(bones)
+		for side in ('Left', 'Right'):
+			for bone in ('ForeArm', 'Hand', 'Leg', 'Foot'):
+				long[f'mixamorig_{side}{bone}']['t'] = [v * 1.3 for v in long[f'mixamorig_{side}{bone}']['t']]
+		fit, stretched, fixed = (_reprojection_px(b, s) for b, s in ((bones, matched), (long, base), (long, matched)))
+		print(f'  synthetic, limbs +30%: {stretched:.1f} px, matched {fixed:.1f} px (unstretched, matched: {fit:.1f} px)')
+		self.assertLess(fixed, stretched * 0.7)
+		self.assertLess(abs(fixed - fit), 1.0)
+		ybot = rigs().get('ybot')
+		self._no_shear(long, dict(matched, smoothing=0.0))
+		if ybot:
+			own, fixed = _reprojection_px(ybot, base), _reprojection_px(ybot, matched)
+			print(f'  ybot: {own:.1f} px, matched {fixed:.1f} px')
+			self.assertLess(fixed, own * 0.9)
+
+	def _no_shear(self, bones, settings):
+		"""Reshaped, every bone's drawn frame keeps right angles (a scaled parent's stretch doesn't
+		skew its children) and only the scaled bones are scaled."""
+		engine = CppEngine(bones, settings)
+		try:
+			for time, text in frames('holistic_gpu_dancer'):
+				channels, _ = engine.cook(text, time)
+		finally:
+			engine.close()
+		scaled = {n[:-3] for n, _ in channels if n.endswith('_sx')}
+		for name, m in _posed(bones, channels, matrices=True).items():
+			cols = m[:3, :3].T
+			lengths = np.linalg.norm(cols, axis=1)
+			unit = cols / lengths[:, None]
+			self.assertLess(np.abs(unit @ unit.T - np.eye(3)).max(), 1e-6, name)
+			if name not in scaled:
+				self.assertLess(np.abs(lengths - 1).max(), 1e-6, name)
+		self.assertGreater(max(abs(v - 1) for n, v in channels if n.endswith(('_sx', '_sy', '_sz'))), 0.05)
 
 
 if __name__ == '__main__':

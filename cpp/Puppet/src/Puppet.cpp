@@ -93,6 +93,7 @@ bool Solver::setRest(const TableView* table) {
 	if (!bones || bones->empty()) return false;
 	rig_ = std::make_unique<Rig>(std::move(*bones));
 	hand_ = handSpec(*rig_);
+	if (!hand_) plan_ = reshapePlan(*rig_);
 	driven_ = 0;
 	for (const Target& t : hand_ ? hand_->targets : mixamoTargets())
 		if (rig_->find(t.bone) >= 0) ++driven_;
@@ -110,6 +111,12 @@ void Solver::clearRest() {
 	root_.reset();
 	center_.reset();
 	sideHeld_.clear();
+	ratiosSet_ = false;
+	ratioTrack_.clear();
+	ratioTime_ = -1.0;
+	fitted_.reset();
+	plan_ = ReshapePlan();
+	scales_.clear();
 	names_.clear();
 	values_.clear();
 	driven_ = 0;
@@ -327,7 +334,10 @@ void Solver::filter(ReadResult& r, const Settings& s) {
 	const Landmarks raw = r.world;
 	auto step = [&](const std::string& name, Vec3 p) {
 		auto& f = filters_[name];
-		for (int k = 0; k < 3; ++k) p[k] = f[k].step(p[k], dt, s.cutoff, s.speedCoefficient, s.slopeCutoff);
+		for (int k = 0; k < 3; ++k) {
+			const double scale = k == 2 ? s.depthScale : 1.0;
+			p[k] = f[k].step(p[k], dt, s.cutoff * scale, s.speedCoefficient * scale, s.slopeCutoff);
+		}
 		return p;
 	};
 	for (auto& [name, p] : r.world)
@@ -347,6 +357,86 @@ void Solver::filter(ReadResult& r, const Settings& s) {
 }
 
 // ---------------------------------------------------------------- cook
+
+double Solver::unitPerMetre(const Rig& rig) const {
+	const int up = rig.find("LeftUpLeg"), knee = rig.find("LeftLeg"), ankle = rig.find("LeftFoot");
+	if (up < 0 || knee < 0 || ankle < 0) return 1.0;
+	auto dist = [&](int a, int b) {
+		double q = 0;
+		for (int i = 0; i < 3; ++i) q += (rig.worldPos[a][i] - rig.worldPos[b][i]) * (rig.worldPos[a][i] - rig.worldPos[b][i]);
+		return std::sqrt(q);
+	};
+	const double leg = dist(up, knee) + dist(knee, ankle);
+	return leg > 1e-9 ? leg / 0.9 : 1.0;
+}
+
+Vec3 Solver::footLock(const Rig& rig, const std::vector<Vec3>& positions, const Vec3& root, const std::vector<Vec3>& shown,
+	const Vec3& shownRoot, const Settings& s) {
+	const char* feet[2][2] = {{"LeftToeBase", "LeftFoot"}, {"RightToeBase", "RightFoot"}};
+	int bone[2];
+	for (int f = 0; f < 2; ++f) {
+		bone[f] = rig.find(feet[f][0]);
+		if (bone[f] < 0 || bone[f] >= (int)positions.size()) bone[f] = rig.find(feet[f][1]);
+		if (bone[f] < 0 || bone[f] >= (int)positions.size()) return {0, 0, 0};
+	}
+	const double unit = unitPerMetre(rig);
+	const double dt = (s.time >= 0.0 && footTime_ >= 0.0) ? s.time - footTime_ : 1.0 / 30.0;
+	footTime_ = s.time;
+	std::array<std::array<double, 3>, 2> sole, shownSole;
+	double lowest = 1e30;
+	for (int f = 0; f < 2; ++f) {
+		for (int i = 0; i < 3; ++i) {
+			sole[f][i] = (root[i] + positions[bone[f]][i]) / unit;
+			shownSole[f][i] = (shownRoot[i] + shown[bone[f]][i]) / unit;
+		}
+		lowest = std::min(lowest, sole[f][1]);
+	}
+	double floor = s.floorHeight;
+	if (s.autoFloor) {	// the 10th percentile of the lowest sole over the last 10 s (one low frame can't set it)
+		footClock_ += dt > 0.0 && dt < 1.0 ? dt : 0.0;
+		lowHistory_.emplace_back(footClock_, lowest);
+		while (lowHistory_.size() > 1 && footClock_ - lowHistory_.front().first > 10.0) lowHistory_.pop_front();
+		std::vector<double> ys;
+		for (const auto& h : lowHistory_) ys.push_back(h.second);
+		const size_t k = ys.size() / 10;
+		std::nth_element(ys.begin(), ys.begin() + k, ys.end());
+		autoFloor_ = ys[k];
+		autoFloorSet_ = true;
+		floor = autoFloor_;
+	}
+	FootLockParams params;
+	params.startSpeed = s.lockSpeed;
+	params.releaseSpeed = s.lockSpeed * 1.67;
+	foot_.setParams(params);
+	std::array<FootInput, 2> in;
+	for (int f = 0; f < 2; ++f) {
+		in[f].sole = {sole[f][0], sole[f][1] - floor, sole[f][2]};
+		in[f].hip = {sole[f][0], sole[f][1] - floor + 0.9, sole[f][2]};
+		in[f].reach = 100.0;	// the pelvis drop isn't used: the root follows the planted feet
+	}
+	const FootLockResult r = foot_.update(in, dt, true);
+	Vec3 total{0, 0, 0}, e[2] = {{0, 0, 0}, {0, 0, 0}};
+	double weight = 0.0;
+	for (int f = 0; f < 2; ++f) {
+		const double k = r.feet[f].strength;
+		if (k <= 1e-6) continue;
+		const std::array<double, 3> want = {r.feet[f].target[0], r.feet[f].target[1] + floor, r.feet[f].target[2]};
+		for (int i = 0; i < 3; ++i) total[i] += k * (want[i] - shownSole[f][i]);
+		weight += k;
+		e[f] = {(want[0] - shownSole[f][0]) * unit, (want[1] - shownSole[f][1]) * unit, (want[2] - shownSole[f][2]) * unit};
+	}
+	footValues_[0] = r.feet[0].strength;
+	footValues_[1] = r.feet[1].strength;
+	footValues_[2] = floor;
+	Vec3 d{0, 0, 0};
+	if (weight > 0.0)
+		for (int i = 0; i < 3; ++i) d[i] = total[i] / std::max(1.0, weight) * unit;
+	// A planted foot's ankle goes to its anchor, blended by the lock's strength with moving along with
+	// the root; the root took d, so the leg IK takes the rest.
+	for (int f = 0; f < 2; ++f)
+		for (int i = 0; i < 3; ++i) legDelta_[f][i] = r.feet[f].strength * (e[f][i] - d[i]);
+	return d;
+}
 
 void Solver::holdFingers(const Landmarks& world, std::vector<Vec3>& rotations, bool mirror) const {
 	if (!last_) return;
@@ -385,7 +475,9 @@ bool Solver::cook(const TableView* tracks, const Settings& s) {
 	std::string key = r.line + '\x1f' + (s.overImage ? "1" : "0") + s.hand + (s.mirror ? "1" : "0") + g17(s.fov) + ' ' +
 		g17(s.placeSmoothing) + ' ' + std::to_string(s.imageW) + 'x' + std::to_string(s.imageH) + ' ' + g17(s.cutoff) + ' ' +
 		g17(s.speedCoefficient) + ' ' + g17(s.slopeCutoff) + ' ' + g17(s.twistCutoff) + ' ' + g17(s.twistSpeedCoefficient) +
-		(s.limits ? "L" : "") + (s.relaxUnseen ? "R" : "");
+		(s.limits ? "L" : "") + (s.relaxUnseen ? "R" : "") + ' ' + g17(s.matchProportions) +
+		(s.footLock ? (s.autoFloor ? "FA" : "F" + g17(s.floorHeight)) + g17(s.lockSpeed) + (s.legIk ? "I" : "") : "") +
+		g17(s.depthScale) + (s.rotCutoff > 0.0 ? "T" + g17(s.rotCutoff) + g17(s.rotSpeed) + g17(s.rotSlope) : "") + (s.leadMs > 0.0 ? "D" + g17(s.leadMs) : "");
 	if (r.ok && key_ && *key_ == key && !names_.empty()) {
 		solveMs_ = 0.0;
 		return false;
@@ -397,8 +489,11 @@ bool Solver::cook(const TableView* tracks, const Settings& s) {
 	sideHeld_ = side;
 	const bool flip = hand_ && std::toupper((unsigned char)side[0]) != hand_->side;
 	const bool mirror = hand_ ? flip : (s.mirror && !s.overImage);
-	std::vector<Vec3> positions, rotations;
+	std::vector<Vec3> positions, rotations, nowRotations;
 	const bool solved = r.ok && !r.world.empty();
+	const Rig* rig = rig_.get();
+	if (solved && !hand_) rig = &fitted(r.world, r.trackId, s);	// measured before relaxing: real joints only
+	else if (fitted_ && s.matchProportions > 0.0 && !hand_) rig = fitted_.get();
 	if (solved) {
 		if (s.relaxUnseen && !hand_) relaxUnseen(r.world);
 		filter(r, s);
@@ -410,9 +505,21 @@ bool Solver::cook(const TableView* tracks, const Settings& s) {
 				if (layout_.worldIndex.count(wrist) && !r.world.count(wrist))
 					twist_.unseenHands.push_back(mirror ? (side[0] == 'l' ? "right" : "left") : side);
 			}
-		rotations = hand_ ? solve(*rig_, r.world, mirror, &positions, hand_->targets, {}, twist)
-						  : solve(*rig_, r.world, mirror, &positions, mixamoTargets(s.limits), mixamoBlends(), twist);
+		rotations = hand_ ? solve(*rig, r.world, mirror, &positions, hand_->targets, {}, twist)
+						  : solve(*rig, r.world, mirror, &positions, mixamoTargets(s.limits), mixamoBlends(), twist);
 		if (!hand_) holdFingers(r.world, rotations, mirror);
+		if (s.rotCutoff > 0.0 || s.leadMs > 0.0) {
+			const double dt = (s.time >= 0.0 && rotTime_ >= 0.0) ? s.time - rotTime_ : 1.0 / 30.0;
+			rotTime_ = s.time;
+			rotFilter_.lead = s.leadMs / 1000.0;
+			rotFilter_.cutoff = s.rotCutoff;
+			rotFilter_.speed = s.rotSpeed;
+			rotFilter_.slopeCutoff = std::max(0.01, s.rotSlope);
+			rotFilter_.apply(rotations, std::max(dt, 1e-3), &nowRotations);
+		} else {
+			rotFilter_.reset();
+			rotTime_ = -1.0;
+		}
 		last_ = rotations;
 	} else if (last_) {	// nobody tracked: hold the last pose (rest before the first)
 		rotations = *last_;
@@ -440,7 +547,7 @@ bool Solver::cook(const TableView* tracks, const Settings& s) {
 		const double aspect = s.imageH ? double(s.imageW) / double(s.imageH) : 16.0 / 9.0;
 		if (flip)	// placed in the mirrored image; the render is flipped back
 			for (auto& [name, p] : r.image) p.u = 1.0 - p.u;
-		auto fit = place(*rig_, positions, r.image, aspect, s.fov, hand_ ? hand_->placeJoints : mixamoPlaceJoints());
+		auto fit = place(*rig, positions, r.image, aspect, s.fov, hand_ ? hand_->placeJoints : mixamoPlaceJoints());
 		if (fit) {
 			const double k = root ? std::min(std::max(s.placeSmoothing, 0.0), 0.99) : 0.0;
 			const Vec3 from = root ? *root : *fit;
@@ -449,26 +556,130 @@ bool Solver::cook(const TableView* tracks, const Settings& s) {
 			root = root_ = smoothed;
 		}
 	}
-	write(rotations, root ? &*root : nullptr, flip);
+	// Root lead: the placed root runs ahead by its smoothed velocity (feet the lock holds stay put, since
+	// the lock below works on the led pose).
+	std::optional<Vec3> nowRoot = root;
+	if (s.leadMs > 0.0 && solved && root && s.overImage) {
+		const double dt = (s.time >= 0.0 && leadTime_ >= 0.0) ? s.time - leadTime_ : 1.0 / 30.0;
+		leadTime_ = s.time;
+		if (leadRoot_ && dt > 0.0 && dt < 0.25) {
+			const double a = 1.0 / (1.0 + 1.0 / (2.0 * 3.14159265358979 * 8.0 * dt));
+			for (int i = 0; i < 3; ++i) leadVel_[i] += a * (((*root)[i] - (*leadRoot_)[i]) / dt - leadVel_[i]);
+		} else {
+			leadVel_ = {0, 0, 0};
+		}
+		leadRoot_ = *root;
+		const double perMetre = unitPerMetre(*rig);
+		const double speed = std::sqrt(leadVel_[0] * leadVel_[0] + leadVel_[1] * leadVel_[1] + leadVel_[2] * leadVel_[2]) / perMetre;
+		const double gate = std::min(1.0, std::max(0.0, (speed - 0.05) / 0.2));	// ramps in from 5 to 25 cm/s
+		Vec3 offset;
+		for (int i = 0; i < 3; ++i) offset[i] = leadVel_[i] * (s.leadMs / 1000.0 * gate);
+		const double length = std::sqrt(offset[0] * offset[0] + offset[1] * offset[1] + offset[2] * offset[2]);
+		const double limit = 0.15 * perMetre;	// at most 15 cm
+		const double k = length > limit ? limit / length : 1.0;
+		for (int i = 0; i < 3; ++i) (*root)[i] += offset[i] * k;
+	} else {
+		leadRoot_.reset();
+		leadTime_ = -1.0;
+	}
+	footOn_ = s.footLock && !hand_ && s.overImage;
+	if (footOn_ && solved && root) {
+		// The pose the viewer gets (filtered and led rotations), not the one the solve produced.
+		const bool shaped = s.rotCutoff > 0.0 || s.leadMs > 0.0;
+		const std::vector<Vec3> now = shaped ? forwardPositions(*rig, nowRotations) : positions;
+		const std::vector<Vec3> shown = shaped ? forwardPositions(*rig, rotations) : positions;
+		const Vec3 d = footLock(*rig, now, *nowRoot, shown, *root, s);
+		root = Vec3{(*root)[0] + d[0], (*root)[1] + d[1], (*root)[2] + d[2]};	// root_ keeps the uncorrected placement
+		if (s.legIk) {
+			legIK(*rig, rotations, "Left", legDelta_[0]);
+			legIK(*rig, rotations, "Right", legDelta_[1]);
+		}
+	} else if (!footOn_) {
+		foot_.reset();
+		footTime_ = -1.0;
+		autoFloorSet_ = false;
+		lowHistory_.clear();
+	}
+	write(rotations, root ? &*root : nullptr, flip, *rig);
 	solveMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 	return true;
 }
 
-void Solver::write(const std::vector<Vec3>& rotations, const Vec3* root, bool flip) {
-	const size_t n = rig_->order.size() * 3 + 4;
+const Rig& Solver::fitted(const Landmarks& world, const std::string& trackId, const Settings& s) {
+	if (s.matchProportions <= 0.0) {
+		fitted_.reset();
+		return *rig_;
+	}
+	// The ratios move slowly (a person's proportions don't change; one frame's depth is noisy): an
+	// exponential average with a 2 s time constant, starting over for a new person.
+	double dt = 1.0 / 30.0;
+	if (s.time >= 0.0 && ratioTime_ >= 0.0) dt = s.time - ratioTime_;
+	if (trackId != ratioTrack_ || dt < 0.0) ratiosSet_ = false;
+	ratioTrack_ = trackId;
+	ratioTime_ = s.time;
+	const double a = ratiosSet_ ? 1.0 - std::exp(-std::min(dt, 0.5) / 2.0) : 1.0;
+	const Proportions now = measureProportions(*rig_, world);
+	bool any = false;
+	for (int k = 0; k < NumProportions; ++k) {
+		if (!(now[k] > 0)) {
+			if (!ratiosSet_) ratios_[k] = 1.0;
+			continue;
+		}
+		const double x = std::min(std::max(now[k], 0.6), 1.6);
+		ratios_[k] = ratiosSet_ ? ratios_[k] + (x - ratios_[k]) * a : x;
+		any = true;
+	}
+	if (!ratiosSet_ && !any) return *rig_;
+	ratiosSet_ = true;
+	Proportions use;
+	for (int k = 0; k < NumProportions; ++k) use[k] = 1.0 + (ratios_[k] - 1.0) * std::min(s.matchProportions, 1.0);
+	if (!fitted_ || use != fittedWith_) {
+		Reshaped shape = reshape(*rig_, plan_, use);
+		fitted_ = std::make_unique<Rig>(std::move(shape.bones));
+		scales_ = std::move(shape.scale);
+		fittedWith_ = use;
+	}
+	return *fitted_;
+}
+
+void Solver::write(const std::vector<Vec3>& rotations, const Vec3* root, bool flip, const Rig& rig) {
+	const size_t n = rig_->order.size() * 3 + 4 + (plan_.scaled.size() + plan_.moved.size()) * 3 +
+		plan_.compensated.size() * 6 + (footOn_ ? 3 : 0);
 	if (names_.size() != n) {
 		names_.clear();
 		static const char* axes[] = {"_rx", "_ry", "_rz"};
 		for (int i : rig_->order)
 			for (const char* a : axes) names_.push_back(rig_->bones[i].name + a);
 		for (const char* name : {"root_tx", "root_ty", "root_tz", "mirror"}) names_.push_back(name);
+		auto add = [this](const std::vector<int>& bones, std::initializer_list<const char*> suffixes) {
+			for (int i : bones)
+				for (const char* a : suffixes) names_.push_back(rig_->bones[i].name + a);
+		};
+		add(plan_.scaled, {"_sx", "_sy", "_sz"});
+		add(plan_.compensated, {"_ptx", "_pty", "_ptz", "_psx", "_psy", "_psz"});
+		add(plan_.moved, {"_tx", "_ty", "_tz"});
+		if (footOn_)
+			for (const char* name : {"lock_l", "lock_r", "floor_y"}) names_.push_back(name);
 	}
 	values_.resize(n);
 	size_t k = 0;
 	for (int i : rig_->order)
 		for (int a = 0; a < 3; ++a) values_[k++] = rotations[i][a];
 	for (int a = 0; a < 3; ++a) values_[k++] = root ? (*root)[a] : 0.0;
-	values_[k] = flip ? 1.0 : 0.0;
+	values_[k++] = flip ? 1.0 : 0.0;
+	const bool fit = &rig == fitted_.get() && scales_.size() == rig_->bones.size();
+	auto scale = [&](int i) { return fit ? scales_[i] : Vec3{1, 1, 1}; };
+	for (int i : plan_.scaled)
+		for (int a = 0; a < 3; ++a) values_[k++] = scale(i)[a];
+	for (int i : plan_.compensated) {	// pre: translate t * (1 - 1/s), scale 1/s (s: the parent's)
+		const Vec3 s = scale(rig_->parent[i]);
+		for (int a = 0; a < 3; ++a) values_[k++] = rig_->bones[i].t[a] * (1.0 - 1.0 / s[a]);
+		for (int a = 0; a < 3; ++a) values_[k++] = 1.0 / s[a];
+	}
+	for (int i : plan_.moved)
+		for (int a = 0; a < 3; ++a) values_[k++] = rig.bones[i].t[a];
+	if (footOn_)
+		for (double v : footValues_) values_[k++] = v;
 }
 
 }  // namespace puppet
