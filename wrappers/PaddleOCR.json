@@ -1,0 +1,28 @@
+{
+	"name": "PaddleOCR",
+	"label": "PaddleOCR Text Reader",
+	"plugin": "OnnxTOP",
+	"kind": "boxes",
+	"preset": {
+		"Model": "models/onnx/paddleocr/PP-OCRv5_mobile_det.onnx",
+		"Mode": "ocr",
+		"Inputnorm": "imagenet",
+		"Channelorder": "bgr",
+		"Dynamicsize1": 960,
+		"Dynamicsize2": 544,
+		"Maxdetections": 32,
+		"Ocrrecmodel": "models/onnx/paddleocr/en_PP-OCRv5_mobile_rec.onnx",
+		"Ocrdict": "models/onnx/paddleocr/ppocrv5_en_dict.txt"
+	},
+	"model": [
+		"Dynamicsize",
+		"Maxdetections",
+		"Ocrrecmodel",
+		"Ocrdict",
+		"Ocrminconf",
+		"Ocrboxthresh",
+		"Ocrthresh",
+		"Ocrunclip",
+		"Ocrrecwidth"
+	]
+}

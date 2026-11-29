@@ -75,7 +75,7 @@ in `third_party/onnxruntime` (v1.23.2, MIT). Nothing links against `onnxruntime.
 | ONNX | Unload After (s) | Frees the model's GPU memory once Active has been off this long (default 30; 0 = keep it loaded). Counts only while the node cooks: the wrappers and demos also pulse Unload for a model that doesn't cook. Active on loads it again (a few seconds with a cached TensorRT engine) |
 | ONNX | Active | Off = skip inference, clear the output (and unload the model after Unload After) |
 | ONNX | Wait for Result | **On** (default): the cook waits for this frame's inference, so detections match the image exactly. **Off**: the cook queues the inference and returns; the next cook decodes it (`result_delay` 1), so TouchDesigner's main thread doesn't sit out the inference time. A still input runs synchronously either way. Raw mode never waits (its output stays on the GPU, same frame). |
-| ONNX | Output Mode | **YOLO End2End** (Ultralytics NMS-free det/seg/pose; also DETR-style detect exports with separate `logits [1, N, C]` + `pred_boxes [1, N, 4]` outputs, like `models/onnx/yolo26/yolo26s.onnx`, decoded like `onnx_yolo26_obj_det.py`), **MoveNet Multipose**, **YuNet Faces**, **Classify Crops**, **Raw Output Tensor**, **Pose Crops** (RTMPose / RTMW / RTMW3D on person boxes), **Landmark Crops** or **MediaPipe Holistic** (both below). A model that doesn't match the mode errors instead of outputting black. Saved nodes keep their value |
+| ONNX | Output Mode | **YOLO End2End** (Ultralytics NMS-free det/seg/pose; also DETR-style detect exports with separate `logits [1, N, C]` + `pred_boxes [1, N, 4]` outputs, like `models/onnx/yolo26/yolo26s.onnx`, decoded like `onnx_yolo26_obj_det.py`), **MoveNet Multipose**, **YuNet Faces**, **Classify Crops**, **Raw Output Tensor**, **Pose Crops** (RTMPose / RTMW / RTMW3D on person boxes), **Landmark Crops**, **MediaPipe Holistic** or **OCR** (all below). A model that doesn't match the mode errors instead of outputting black. Saved nodes keep their value |
 | ONNX | Letterbox | Keep aspect with gray padding, like Ultralytics. Off = stretch |
 | ONNX | Letterbox Padding | **Gray** (default, YOLO's training padding) or **Edge Pixels** (the image's border repeated, cv2.BORDER_REPLICATE: what DAViD's own code feeds; gray bars leave artifacts along its outputs' edges) |
 | ONNX | Input Normalize | **0 to 1** (YOLO), **ImageNet mean/std** (Depth Anything, most ViTs), **−1 to 1**, **0 to 255** (MoveNet, YuNet), **Custom** (tensor = rgb01 · Custom Scale + Custom Offset, per channel) |
@@ -94,6 +94,10 @@ in `third_party/onnxruntime` (v1.23.2, MIT). Nothing links against `onnxruntime.
 | Crops | Classify Interval (Frames) | Run the classifier every Nth frame and hold the results in between (default 1; 3 = `onnx_hsemotion.py`'s Emotioninterval). Cost drops proportionally |
 | Crops | Softmax | Logits → probabilities (default on) |
 | Crops | Class Names | Info DAT column names in output order (empty = `c0, c1, …`) |
+| OCR | Recognizer Model / Dictionary | OCR mode: the PaddleOCR text recognizer, loaded (and upgraded to TensorRT) with the detector, and its character list (one per line; its lines + blank + space must equal the model's classes) |
+| OCR | Line Width (px) / Lines per Run | The recognizer's input, 48 px high by this wide (default 480; a line up to 10 times as long as tall keeps its shape, longer ones are squeezed), and its batch (default 8). Changing either reloads the recognizer |
+| OCR | Text Threshold / Box Threshold / Box Grow | PaddleOCR's `det_db_thresh` (0.3), `det_db_box_thresh` (0.6) and `det_db_unclip_ratio` (1.5) |
+| OCR | Min Text Confidence | Lines read with a lower mean character probability are dropped (0.5, PaddleOCR's `text_score`). Max Detections (Detection page) caps the lines |
 | Holistic | Hands / Face Mesh | MediaPipe Holistic mode: run the hand models (two per person) and the face mesh. Max Detections (Detection page) is the number of people |
 | Raw | Raw Output Index | Which output to show. `[N, H, W]` / `[.., 1, H, W]` → Mono32Float, `[.., C, H, W]` → RGBA32Float (C ≤ 4) |
 | Raw | Normalize | **Min / Max** (default) maps the frame's value range (letterbox padding excluded) to 0–1 on the GPU; **None** passes raw values |
@@ -238,6 +242,31 @@ worker thread runs it on a GPU copy of the frame (the cook's own work goes on a 
 it never waits for the inference): about 1.5 ms on the main thread, the result one frame late
 (`result_delay` 1), frames that arrive while it's busy skipped, `infer_ms` the worker's time. Engine
 swaps and mode changes wait for the worker first.
+
+#### OCR (PaddleOCR)
+
+`models/onnx/paddleocr/PP-OCRv5_mobile_det.onnx`: Output Mode **OCR**, Input Normalize **ImageNet**,
+Channel Order **BGR**, Dynamic Size in multiples of 32 (960 x 544 for 16:9); OCR page: Recognizer
+Model `en_PP-OCRv5_mobile_rec.onnx`, Dictionary `ppocrv5_en_dict.txt`. The detector (DB) gives a text
+probability map at its input size, which is the node's image (Mono32Float, mapped back to the input
+frame). It's read back to the CPU (2 MB) and `TextOcr.cpp` does PaddleOCR's DBPostProcess: threshold,
+8-connected components, the minimum-area rectangle of each (convex hull, rotating calipers), its mean
+probability (Box Threshold), grown by area x 1.5 / perimeter on every side, sorted in reading order.
+Each box is cropped from the source texture on the GPU, rotated upright (a box over 1.5 times taller
+than wide is read top to bottom), 48 px high at its own aspect, padded with 0 on the right, then
+batched through the recognizer; greedy CTC decoding of its softmax output gives the text and a
+confidence (the kept characters' mean probability). Always synchronous (the crops come from this
+frame). `OcrRunner.cpp` is that pipeline, shared with `onnxtop_tool --ocr`;
+`scripts/lab/ocr_reference.py` is the same in Python (ONNX Runtime, OpenCV), and both read
+`docs/images/sources/text.jpg` identically (boxes within 2 px). RTX 4090 Laptop GPU, TensorRT FP16, 1280 x 720 with five lines:
+7.5 ms per frame (detector 1.3 ms, read-back and boxes 3.5 ms, crops and recognizer 2.4 ms); CUDA
+about 12 ms. The first TensorRT build of the pair takes about 5 minutes.
+
+Info DAT, one row per line: `id, class (0), conf (text), u1, v1, u2, v2` (the box's bounds, so
+DebugBB and the detection tables read it), `text`, `angle` (radians, counter-clockwise on screen),
+`box_conf` (the detector's), `tl_u, tl_v, tr_u, tr_v, br_u, br_v, bl_u, bl_v` (the rotated box).
+Other languages: point Recognizer Model and Dictionary at another PP-OCRv5 recognizer (see
+`models/README.md`); the detector is shared.
 
 #### Landmark Crops
 

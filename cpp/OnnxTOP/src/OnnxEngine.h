@@ -7,6 +7,7 @@
 
 #include <cuda_runtime.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -70,6 +71,10 @@ public:
 	OnnxEngine(const OnnxEngine&) = delete;
 	OnnxEngine& operator=(const OnnxEngine&) = delete;
 
+	// Frees the session, bindings and device buffers (the destructor calls it too). trace, if given,
+	// is called before each step, for the plugin's lifecycle log.
+	void				release(const std::function<void(const char*)>& trace = {});
+
 	// Blocking. With TensorRT and no cached engine this can take 30s+ (engine build), so
 	// call it from a worker thread. Safe off the main thread: touches no TD objects.
 	bool load(const EngineConfig& cfg, std::string& err);
@@ -98,7 +103,6 @@ public:
 
 private:
 	Ort::SessionOptions	makeOptions(OrtProvider provider, std::string& desc);
-	void				release();
 
 	struct StateLink
 	{

@@ -12,6 +12,7 @@
 #include "OnnxEngine.h"
 #include "YoloDecoder.h"
 #include "Holistic.h"
+#include "OcrRunner.h"
 
 #include <array>
 #include <atomic>
@@ -60,14 +61,23 @@ private:
 		bool	mono = false;			// single-channel tensor -> Mono32Float output
 	};
 
-	// companions: extra models loaded (and upgraded to TensorRT) with the main one, e.g. Holistic's
-	// hand and face models; they land in myCompanions in the same order.
-	void		manageLoading(const EngineConfig& desired, const std::vector<std::string>& companions);
+	// An extra model loaded (and upgraded to TensorRT) with the main one, e.g. Holistic's hand and face
+	// models, OCR's recognizer; they land in myCompanions in the same order. Sizes / batch as in
+	// EngineConfig (0 = fixed by the model).
+	struct Companion
+	{
+		std::string	path;
+		int			inputW = 0, inputH = 0, batch = 0;
+		std::string	missing;	// the error when the file isn't there
+		bool operator==(const Companion& o) const { return path == o.path && inputW == o.inputW && inputH == o.inputH && batch == o.batch; }
+		bool operator!=(const Companion& o) const { return !(*this == o); }
+	};
+	void		manageLoading(const EngineConfig& desired, const std::vector<Companion>& companions);
 	bool		sameModelConfig(const EngineConfig& a, const EngineConfig& b);
 	// Frees the model and its GPU memory (a load in progress is cancelled); the next cook with Active on
 	// loads it again (a cached TensorRT engine takes seconds). Main thread.
 	void		unloadModel();
-	void		loadEngines(EngineConfig cfg, std::vector<std::string> companions);		// loader thread
+	void		loadEngines(EngineConfig cfg, std::vector<Companion> companions);		// loader thread
 	int			buildTrtEngine(const EngineConfig& cfg, bool background, std::string& message);
 	bool		publishEngine(std::unique_ptr<OnnxEngine> engine, const std::string& warning,
 					std::vector<std::unique_ptr<OnnxEngine>> companions = {});
@@ -120,7 +130,7 @@ private:
 	std::unique_ptr<OnnxEngine>	myEngine;		// main thread only
 	std::vector<std::unique_ptr<OnnxEngine>>	myCompanions;		// main thread only
 	std::vector<std::unique_ptr<OnnxEngine>>	myNextCompanions;	// with myNextEngine
-	std::vector<std::string>	myRequestedCompanions;
+	std::vector<Companion>		myRequestedCompanions;
 
 	YoloDecoder					myYolo;
 	bool						myYoloMode = false;	// whether myYolo's detections are current
@@ -143,6 +153,14 @@ private:
 	std::vector<std::string>	myClassNames;
 	int							myCropClasses = 0;
 	bool						myCropMode = false;	// whether myCrops is what the Info DAT shows
+	// OCR mode: the detector (myEngine) plus myCompanions[0], the recognizer.
+	OcrRunner					myOcr;
+	bool						myOcrMode = false;	// whether the Info DAT shows myOcr's lines
+	std::vector<std::string>	myOcrChars;			// the dictionary: blank, its lines, space
+	std::string					myOcrDictKey;		// path + size + mtime it was read from
+	std::string					myOcrDictError;
+	int							myOcrSrcW = 0, myOcrSrcH = 0;	// the frame the lines are from (for UV)
+	void		loadOcrDictionary(const char* resolved, const char* raw);	// when the file changed
 	int64_t						myCropCounter = 0;	// Classify Interval phase
 
 	// Landmark Crops mode: per ROI, the small outputs (<= kLandmarkMaxValues per crop) flattened in

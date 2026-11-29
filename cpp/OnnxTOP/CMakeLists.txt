@@ -33,6 +33,8 @@ add_library(onnx_core STATIC
 	src/OrtLoader.cpp
 	src/OnnxEngine.cpp
 	src/YoloDecoder.cpp
+	src/TextOcr.cpp
+	src/OcrRunner.cpp
 	src/TrtBuilder.cpp
 	src/Kernels.cu
 )

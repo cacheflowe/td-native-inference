@@ -85,12 +85,13 @@ namespace
 	const char* kProviderLabels[] = { "Auto (CUDA now, TensorRT once built)", "TensorRT", "CUDA" };
 	const OrtProvider kProviders[] = { OrtProvider::Auto, OrtProvider::TensorRT, OrtProvider::CUDA };
 	// Menu values are saved by name, so existing nodes keep "yolo" / "raw".
-	const char* kModeNames[] = { "yolo", "movenet", "yunet", "crops", "raw", "posecrops", "landmarkcrops", "holistic" };
+	const char* kModeNames[] = { "yolo", "movenet", "yunet", "crops", "raw", "posecrops", "landmarkcrops", "holistic", "ocr" };
 	const char* kModeLabels[] = { "YOLO End2End (det / seg / pose)", "MoveNet Multipose", "YuNet Faces",
 		"Classify Crops (boxes from a DAT)", "Raw Output Tensor", "Pose Crops (RTMPose / RTMW SimCC)",
-		"Landmark Crops (rotated ROIs, raw outputs)", "MediaPipe Holistic (pose, hands, face)" };
+		"Landmark Crops (rotated ROIs, raw outputs)", "MediaPipe Holistic (pose, hands, face)",
+		"OCR (PaddleOCR: find and read text)" };
 	enum Mode { ModeYolo = 0, ModeMoveNet = 1, ModeYuNet = 2, ModeCrops = 3, ModeRaw = 4, ModePoseCrops = 5,
-		ModeLandmarkCrops = 6, ModeHolistic = 7 };
+		ModeLandmarkCrops = 6, ModeHolistic = 7, ModeOcr = 8 };
 	// Holistic: the models loaded next to the pose model (Model), in OnnxTOP::myCompanions order.
 	const char* kHolisticCompanions[] = { "hand_roi_refinement.onnx", "hand_landmarks_detector.onnx",
 		"face_landmarks_detector.onnx" };
@@ -99,6 +100,8 @@ namespace
 	// scores, world points); bigger ones (heatmaps, masks) are left on the GPU.
 	constexpr int64_t kLandmarkMaxValues = 4096;
 	const char* kRoiCols[] = { "roi_x", "roi_y", "roi_w", "roi_h", "roi_angle" };
+	const char* kOcrCols[] = { "id", "class", "conf", "u1", "v1", "u2", "v2", "text", "angle", "box_conf",
+		"tl_u", "tl_v", "tr_u", "tr_v", "br_u", "br_v", "bl_u", "bl_v" };
 
 	// Landmark Crops' DAT: MediaPipe NormalizedRects, one per row: roi_x, roi_y (center), roi_w,
 	// roi_h (fractions of the image width / height, so a square ROI has roi_w * W == roi_h * H),
@@ -388,11 +391,15 @@ OnnxTOP::~OnnxTOP()
 		myLoader.join();
 	lifecycleLog(this, "destroy: loader joined");
 	stopHolisticWorker();
-	if (myStream)
-		cudaStreamSynchronize(myStream);
-	if (myIoStream)
-		cudaStreamSynchronize(myIoStream);
-	lifecycleLog(this, "destroy: streams synchronized");
+	// The CUDA status goes in the log: a sticky error here would make ONNX Runtime fail in its teardown.
+	auto cudaStage = [this](const char* stage, cudaError_t e)
+	{
+		char line[200];
+		snprintf(line, sizeof(line), "%s (%s, last error %s)", stage, cudaGetErrorName(e), cudaGetErrorName(cudaGetLastError()));
+		lifecycleLog(this, line);
+	};
+	cudaStage("destroy: compute stream synchronized", myStream ? cudaStreamSynchronize(myStream) : cudaSuccess);
+	cudaStage("destroy: io stream synchronized", myIoStream ? cudaStreamSynchronize(myIoStream) : cudaSuccess);
 	if (myHoloFrame)
 		cudaFreeArray(myHoloFrame);
 	if (myHoloCopied)
@@ -403,12 +410,25 @@ OnnxTOP::~OnnxTOP()
 		cudaEventDestroy(myRunStart);
 	if (myRunDone)
 		cudaEventDestroy(myRunDone);
-	lifecycleLog(this, "destroy: releasing the ONNX session");
+	cudaStage("destroy: events and io stream freed", cudaDeviceSynchronize());
+	auto releaseTrace = [this](const char* prefix)
+	{
+		return [this, prefix](const char* step)
+		{
+			std::string line = std::string("destroy: ") + prefix + " " + step;
+			lifecycleLog(this, line.c_str());
+		};
+	};
+	if (myEngine)
+		myEngine->release(releaseTrace("engine"));
 	myEngine.reset();
+	if (myNextEngine)
+		myNextEngine->release(releaseTrace("next engine"));
 	myNextEngine.reset();
+	lifecycleLog(this, "destroy: companions");
 	myCompanions.clear();
 	myNextCompanions.clear();
-	lifecycleLog(this, "destroy: session released");
+	cudaStage("destroy: sessions released", cudaGetLastError());
 	if (myHostStage)
 		cudaFreeHost(myHostStage);
 	if (myDevSheetBoxes)
@@ -441,7 +461,7 @@ void OnnxTOP::getGeneralInfo(TOP_GeneralInfo* ginfo, const OP_Inputs*, void*)
 	ginfo->cookEveryFrameIfAsked = true;
 }
 
-void OnnxTOP::manageLoading(const EngineConfig& desired, const std::vector<std::string>& companions)
+void OnnxTOP::manageLoading(const EngineConfig& desired, const std::vector<Companion>& companions)
 {
 	// Hand over a finished load (main thread only touches myEngine).
 	{
@@ -504,6 +524,27 @@ void OnnxTOP::manageLoading(const EngineConfig& desired, const std::vector<std::
 	myLoader = std::thread([this, desired, companions]() { loadEngines(desired, companions); });
 }
 
+void OnnxTOP::loadOcrDictionary(const char* resolved, const char* raw)
+{
+	std::string missing;
+	const std::string path = resolveModelPath(resolved, raw, missing);
+	std::error_code ec;
+	std::string key = path;
+	if (!path.empty() && fs::exists(path, ec))
+		key += "|" + std::to_string(fs::file_size(path, ec)) + "|" +
+			std::to_string(fs::last_write_time(path, ec).time_since_epoch().count());
+	if (key == myOcrDictKey)
+		return;
+	myOcrDictKey = key;
+	myOcrChars.clear();
+	myOcrDictError.clear();
+	if (path.empty())
+		return;
+	std::string err;
+	if (!ocr::loadDictionary(path, myOcrChars, err))
+		myOcrDictError = "OCR: " + err + (missing.empty() ? "" : " (" + missing + ")");
+}
+
 void OnnxTOP::unloadModel()
 {
 	lifecycleLog(this, "unload: start");
@@ -548,7 +589,7 @@ bool OnnxTOP::sameModelConfig(const EngineConfig& a, const EngineConfig& b)
 	return a == b;
 }
 
-void OnnxTOP::loadEngines(EngineConfig cfg, std::vector<std::string> companions)
+void OnnxTOP::loadEngines(EngineConfig cfg, std::vector<Companion> companions)
 {
 	std::string err;
 	bool dynamic = false;
@@ -572,19 +613,19 @@ void OnnxTOP::loadEngines(EngineConfig cfg, std::vector<std::string> companions)
 	// The main model, then its companions (Holistic: the hand and face models next to the pose
 	// model), each a fixed-size engine of its own. All load and upgrade together.
 	std::vector<EngineConfig> cfgs{ cfg };
-	for (const std::string& path : companions)
+	for (const Companion& comp : companions)
 	{
 		std::error_code ec;
-		if (!fs::exists(path, ec))
+		if (comp.path.empty() || !fs::exists(comp.path, ec))
 		{
-			failLoad("Missing " + path + " (Holistic needs the hand and face models next to the pose model; "
-				"run scripts/convert_holistic_onnx.py)");
+			failLoad(comp.missing.empty() ? "Missing " + comp.path : comp.missing);
 			return;
 		}
 		EngineConfig c = cfg;
-		c.modelPath = path;
-		c.inputW = c.inputH = 0;
-		c.batch = 0;
+		c.modelPath = comp.path;
+		c.inputW = comp.inputW;
+		c.inputH = comp.inputH;
+		c.batch = comp.batch;
 		cfgs.push_back(c);
 	}
 	auto loadAll = [&](OrtProvider provider, std::vector<std::unique_ptr<OnnxEngine>>& out) -> bool
@@ -837,12 +878,15 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 	inputs->enablePar("Cachefolder", provider != OrtProvider::CUDA);
 	for (const char* p : { "Confthreshold", "Maxdetections" })
 		inputs->enablePar(p, mode != ModeRaw && mode != ModeCrops && mode != ModeLandmarkCrops);
+	inputs->enablePar("Confthreshold", mode != ModeOcr && mode != ModeRaw && mode != ModeCrops && mode != ModeLandmarkCrops);
 	for (const char* p : { "Batchsize", "Cropsquare", "Softmax", "Classnames", "Classifyinterval" })
 		inputs->enablePar(p, mode == ModeCrops);
 	inputs->enablePar("Cropdat", cropDatMode);
 	inputs->enablePar("Cropscale", mode == ModeCrops || mode == ModePoseCrops);
 	inputs->enablePar("Letterbox", !cropDatMode);
 	inputs->enablePar("Holistichands", mode == ModeHolistic);
+	for (const char* p : { "Ocrrecmodel", "Ocrdict", "Ocrrecwidth", "Ocrbatch", "Ocrthresh", "Ocrboxthresh", "Ocrunclip", "Ocrminconf" })
+		inputs->enablePar(p, mode == ModeOcr);
 	inputs->enablePar("Holisticface", mode == ModeHolistic);
 	inputs->enablePar("Inputnorm", mode != ModeHolistic);
 	inputs->enablePar("Classfilter", mode == ModeYolo);
@@ -856,7 +900,7 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 	inputs->enablePar("Letterboxpad", !cropDatMode && inputs->getParInt("Letterbox") != 0);
 	inputs->enablePar("Rawsmoothing", mode == ModeRaw && rawOpt.minMax);
 	inputs->enablePar("Rawinvert", mode == ModeRaw && rawOpt.minMax);
-	inputs->enablePar("Waitforresult", mode != ModeRaw);
+	inputs->enablePar("Waitforresult", mode != ModeRaw && mode != ModeOcr);
 	inputs->enablePar("Scalarinput", myEngine && myEngine->hasScalarInput());
 	inputs->enablePar("Resetstate", myEngine && (myEngine->hasState() || myEngine->inputs().size() == 2));
 	inputs->enablePar("Cutthreshold", myEngine && myEngine->inputs().size() == 2);
@@ -873,10 +917,35 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 	desired.inputH = std::max(0, dynH);
 	desired.batch = mode == ModeCrops ? batchSize : 0;
 	desired.scalarInput = scalarInput;
-	std::vector<std::string> companions;
+	std::vector<Companion> companions;
 	if (mode == ModeHolistic && !desired.modelPath.empty())
 		for (const char* name : kHolisticCompanions)
-			companions.push_back((fs::path(desired.modelPath).parent_path() / name).generic_string());
+		{
+			Companion c;
+			c.path = (fs::path(desired.modelPath).parent_path() / name).generic_string();
+			c.missing = "Missing " + c.path + " (Holistic needs the hand and face models next to the pose model; "
+				"run scripts/convert_holistic_onnx.py)";
+			companions.push_back(c);
+		}
+	OcrOptions ocrOpt;
+	if (mode == ModeOcr)
+	{
+		Companion c;
+		std::string hint;
+		c.path = resolveModelPath(inputs->getParFilePath("Ocrrecmodel"), inputs->getParString("Ocrrecmodel"), hint);
+		c.inputW = std::clamp(inputs->getParInt("Ocrrecwidth"), 48, 2048);
+		c.inputH = 48;
+		c.batch = std::clamp(inputs->getParInt("Ocrbatch"), 1, 64);
+		c.missing = c.path.empty() ? "OCR: set Recognizer Model (e.g. models/onnx/paddleocr/en_PP-OCRv5_mobile_rec.onnx)"
+			: "OCR: recognizer not found: " + c.path;
+		companions.push_back(c);
+		ocrOpt.db.thresh = (float)inputs->getParDouble("Ocrthresh");
+		ocrOpt.db.boxThresh = (float)inputs->getParDouble("Ocrboxthresh");
+		ocrOpt.db.unclip = (float)inputs->getParDouble("Ocrunclip");
+		ocrOpt.minConf = (float)inputs->getParDouble("Ocrminconf");
+		ocrOpt.maxLines = maxDets;
+		loadOcrDictionary(inputs->getParFilePath("Ocrdict"), inputs->getParString("Ocrdict"));
+	}
 	holisticOpt.maxPeople = maxDets;
 	const double unloadAfter = inputs->getParDouble("Unloadafter");
 	if (active)
@@ -1004,6 +1073,25 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 		outInfo.textureDesc.width = cols * kCropSheetCell;
 		outInfo.textureDesc.height = ((B + cols - 1) / cols) * kCropSheetCell;
 	}
+	if (engine && mode == ModeOcr)
+	{
+		if (myCompanions.empty())
+		{
+			myError = "OCR: the recognizer isn't loaded";
+			engine = nullptr;
+		}
+		else if (myOcrChars.empty())
+		{
+			myError = myOcrDictError.empty() ? "OCR: set Dictionary (e.g. models/onnx/paddleocr/ppocrv5_en_dict.txt)" : myOcrDictError;
+			engine = nullptr;
+		}
+		else
+		{
+			outInfo.textureDesc.width = top->textureDesc.width;
+			outInfo.textureDesc.height = top->textureDesc.height;
+			outInfo.textureDesc.pixelFormat = OP_PixelFormat::Mono32Float;
+		}
+	}
 	if (engine && mode == ModeRaw)
 	{
 		int C, H, W;
@@ -1091,7 +1179,7 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 	// Wait for Result off: decode the run queued last cook, then queue this frame's without waiting.
 	// Only for a new input frame: a still input (or a parameter change on one) runs synchronously,
 	// so the node never keeps itself cooking. Raw output never reads back, so it always just queues.
-	const bool async = !myWaitResult && mode != ModeRaw;
+	const bool async = !myWaitResult && mode != ModeRaw && mode != ModeOcr;	// OCR crops this frame: synchronous
 	const bool newInput = inputFrame != myLaunchedFrame;
 	if (myPending.active && (!async || myPending.engine != engine || myPending.mode != mode))
 		myPending.active = false;	// switched to waiting, or engine / mode changed: not wanted
@@ -1383,6 +1471,19 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 				ok = myYolo.decodeMoveNet(*engine, from, confThresh, maxDets, outSurf, outW, outH, myStream, err);
 			else if (mode == ModeYuNet)
 				ok = myYolo.decodeYuNet(*engine, from, confThresh, nmsThresh, maxDets, outSurf, outW, outH, myStream, err);
+			else if (mode == ModeOcr)
+			{
+				// The detector's probability map is the image; the text goes to the Info DAT.
+				RawOptions mapOpt;
+				mapOpt.mono = true;
+				const bool written = runRaw(*engine, mapOpt, from, outSurf, outW, outH);
+				if (!myOcr.run(*engine, from, *myCompanions[0], myOcrChars, inSurf, fmt, srcW, srcH, ocrOpt, myStream, err))
+					myError = err;
+				myOcrMode = true;
+				myOcrSrcW = srcW;
+				myOcrSrcH = srcH;
+				return written;
+			}
 			else
 			{
 				bool ok = runRaw(*engine, rawOpt, from, outSurf, outW, outH);
@@ -1505,7 +1606,9 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 			}
 		}
 	}
-	if (mode == ModeRaw || mode == ModeCrops || mode == ModeLandmarkCrops || mode == ModeHolistic || !wrote)
+	if (mode != ModeOcr || !wrote)
+		myOcrMode = false;
+	if (mode == ModeRaw || mode == ModeCrops || mode == ModeLandmarkCrops || mode == ModeHolistic || mode == ModeOcr || !wrote)
 	{
 		myYolo.clear();
 		myYoloMode = false;
@@ -2008,7 +2111,7 @@ void OnnxTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void*)
 		case 0: chan->name->setString("loaded");			chan->value = myEngine ? 1.f : 0.f; break;
 		case 1: chan->name->setString("loading");			chan->value = st == LoadState::Loading ? 1.f : 0.f; break;
 		case 2: chan->name->setString("tensorrt");			chan->value = myEngine && myEngine->providerDescription().rfind("TensorRT", 0) == 0 ? 1.f : 0.f; break;
-		case 3: chan->name->setString("num_detections");	chan->value = (float)(myHolisticMode ? myHoloShown.size() : myLandmarkMode ? myLandmarks.size()
+		case 3: chan->name->setString("num_detections");	chan->value = (float)(myOcrMode ? myOcr.lines().size() : myHolisticMode ? myHoloShown.size() : myLandmarkMode ? myLandmarks.size()
 			: myCropMode ? myCrops.size() : myYolo.detections().size()); break;
 		case 4: chan->name->setString("infer_ms");			chan->value = (float)myInferMs; break;
 		case 5: chan->name->setString("execute_ms");		chan->value = (float)myExecuteMs; break;
@@ -2032,6 +2135,13 @@ void OnnxTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void*)
 
 bool OnnxTOP::getInfoDATSize(OP_InfoDATSize* infoSize, void*)
 {
+	if (myOcrMode)
+	{
+		infoSize->rows = 1 + (int32_t)myOcr.lines().size();
+		infoSize->cols = (int32_t)(sizeof(kOcrCols) / sizeof(kOcrCols[0]));
+		infoSize->byColumn = false;
+		return true;
+	}
 	if (myHolisticMode)
 	{
 		infoSize->rows = 1 + (int32_t)myHoloShown.size();
@@ -2066,6 +2176,50 @@ void OnnxTOP::getInfoDATEntries(int32_t index, int32_t nEntries, OP_InfoDATEntri
 {
 	// Columns: id, class, conf, u1, v1, u2, v2, [mask_fill (seg)], [kp{i}_u/v/c (pose)]
 	char buf[64];
+	if (myOcrMode)
+	{
+		// id, class, conf, u1, v1, u2, v2 (the box's bounds: the detection columns DebugBB and the
+		// trackers read), text, angle (radians, counter-clockwise on screen), box_conf (the detector's),
+		// then the rotated box's corners tl, tr, br, bl (TD UV).
+		const auto& lines = myOcr.lines();
+		for (int c = 0; c < nEntries; c++)
+		{
+			if (index == 0)
+			{
+				entries->values[c]->setString(kOcrCols[c]);
+				continue;
+			}
+			if (index < 1 || index - 1 >= (int32_t)lines.size())
+			{
+				entries->values[c]->setString(c == 7 ? "" : "0");
+				continue;
+			}
+			const OcrLine& l = lines[(size_t)(index - 1)];
+			const float w = (float)std::max(1, myOcrSrcW), h = (float)std::max(1, myOcrSrcH);
+			float v = 0.f;
+			switch (c)
+			{
+				case 0: snprintf(buf, sizeof(buf), "%d", index - 1); entries->values[c]->setString(buf); continue;
+				case 7: entries->values[c]->setString(l.text.c_str()); continue;
+				case 1: v = 0.f; break;
+				case 2: v = l.conf; break;
+				case 3: v = std::min({ l.pts[0], l.pts[2], l.pts[4], l.pts[6] }) / w; break;
+				case 4: v = 1.f - std::max({ l.pts[1], l.pts[3], l.pts[5], l.pts[7] }) / h; break;
+				case 5: v = std::max({ l.pts[0], l.pts[2], l.pts[4], l.pts[6] }) / w; break;
+				case 6: v = 1.f - std::min({ l.pts[1], l.pts[3], l.pts[5], l.pts[7] }) / h; break;
+				case 8: v = -l.angle; break;
+				case 9: v = l.boxScore; break;
+				default:
+				{
+					const int k = c - 10;	// corner k / 2, u or v
+					v = k % 2 == 0 ? l.pts[k] / w : 1.f - l.pts[k] / h;
+				}
+			}
+			snprintf(buf, sizeof(buf), "%.5g", v);
+			entries->values[c]->setString(buf);
+		}
+		return;
+	}
 	if (myHolisticMode)
 	{
 		// MediaPipeTOP's Holistic layout: id, class, conf, u1, v1, u2, v2, label, kp{i}_u/v/c (553:
@@ -2433,8 +2587,11 @@ void OnnxTOP::setupParameters(OP_ParameterManager* manager, void*)
 			"Info DAT raw, one row per ROI, for Python to decode. "
 			"MediaPipe Holistic: Model = the converted pose_landmarks_detector.onnx (the hand and face models load from "
 			"the same folder); people from the Crop DAT (a detector's tracks), then tracked from their own landmarks; "
-			"the Info DAT matches MediaPipeTOP's Holistic table. Max Detections = people.";
-		check(manager->appendMenu(sp, 8, kModeNames, kModeLabels));
+			"the Info DAT matches MediaPipeTOP's Holistic table. Max Detections = people. "
+			"OCR: Model = a PaddleOCR text detector (DB; Input Normalize ImageNet, Channel Order BGR, Dynamic Size "
+			"in multiples of 32), the OCR page's Recognizer Model reads each box; one Info DAT row per line of text, "
+			"the image is the detector's text probability. Max Detections = lines.";
+		check(manager->appendMenu(sp, 9, kModeNames, kModeLabels));
 	}
 	{
 		OP_NumericParameter np("Holistichands");
@@ -2451,6 +2608,85 @@ void OnnxTOP::setupParameters(OP_ParameterManager* manager, void*)
 		np.defaultValues[0] = 1.0;
 		np.help = "Holistic: run the face mesh (478 points per person).";
 		check(manager->appendToggle(np));
+	}
+	{
+		OP_StringParameter sp("Ocrrecmodel");
+		sp.label = "Recognizer Model (.onnx)";
+		sp.page = "OCR";
+		sp.help = "OCR: the PaddleOCR text recognizer (input [B, 3, 48, W], output [B, T, classes]) for the language, "
+			"e.g. models/onnx/paddleocr/en_PP-OCRv5_mobile_rec.onnx.";
+		check(manager->appendFile(sp));
+	}
+	{
+		OP_StringParameter sp("Ocrdict");
+		sp.label = "Dictionary";
+		sp.page = "OCR";
+		sp.help = "OCR: the recognizer's character list, one per line (PaddleOCR's dict .txt, e.g. "
+			"models/onnx/paddleocr/ppocrv5_en_dict.txt). Its lines + 2 (blank and space) must equal the model's classes.";
+		check(manager->appendFile(sp));
+	}
+	{
+		OP_NumericParameter np("Ocrrecwidth");
+		np.label = "Line Width (px)";
+		np.page = "OCR";
+		np.defaultValues[0] = 480;
+		np.minValues[0] = np.minSliders[0] = 96;
+		np.maxSliders[0] = 1280;
+		np.clampMins[0] = true;
+		np.help = "OCR: the recognizer's input width; each line is read at 48 px high, so lines up to Width / 48 times "
+			"as long as tall keep their shape (longer ones are squeezed). Changing it reloads the recognizer.";
+		check(manager->appendInt(np));
+	}
+	{
+		OP_NumericParameter np("Ocrbatch");
+		np.label = "Lines per Run";
+		np.page = "OCR";
+		np.defaultValues[0] = 8;
+		np.minValues[0] = np.minSliders[0] = 1;
+		np.maxValues[0] = np.maxSliders[0] = 64;
+		np.clampMins[0] = np.clampMaxes[0] = true;
+		np.help = "OCR: lines recognized per model run (the recognizer's batch). More lines than this take more runs.";
+		check(manager->appendInt(np));
+	}
+	{
+		OP_NumericParameter np("Ocrthresh");
+		np.label = "Text Threshold";
+		np.page = "OCR";
+		np.defaultValues[0] = 0.3;
+		np.minValues[0] = np.minSliders[0] = 0.0;
+		np.maxValues[0] = np.maxSliders[0] = 1.0;
+		np.help = "OCR: text probability above which a pixel is text (PaddleOCR's det_db_thresh).";
+		check(manager->appendFloat(np));
+	}
+	{
+		OP_NumericParameter np("Ocrboxthresh");
+		np.label = "Box Threshold";
+		np.page = "OCR";
+		np.defaultValues[0] = 0.6;
+		np.minValues[0] = np.minSliders[0] = 0.0;
+		np.maxValues[0] = np.maxSliders[0] = 1.0;
+		np.help = "OCR: mean text probability inside a box to keep it (det_db_box_thresh). Lower finds fainter text.";
+		check(manager->appendFloat(np));
+	}
+	{
+		OP_NumericParameter np("Ocrunclip");
+		np.label = "Box Grow";
+		np.page = "OCR";
+		np.defaultValues[0] = 1.5;
+		np.minValues[0] = np.minSliders[0] = 0.5;
+		np.maxSliders[0] = 3.0;
+		np.help = "OCR: how much each box grows around its text (det_db_unclip_ratio). Too small clips letters.";
+		check(manager->appendFloat(np));
+	}
+	{
+		OP_NumericParameter np("Ocrminconf");
+		np.label = "Min Text Confidence";
+		np.page = "OCR";
+		np.defaultValues[0] = 0.5;
+		np.minValues[0] = np.minSliders[0] = 0.0;
+		np.maxValues[0] = np.maxSliders[0] = 1.0;
+		np.help = "OCR: drop lines read with a lower mean character probability (PaddleOCR's text_score, 0.5).";
+		check(manager->appendFloat(np));
 	}
 	{
 		OP_NumericParameter np("Letterbox");

@@ -629,7 +629,9 @@ user, Nov 14). Worth borrowing:
 - Models / tasks we don't have yet, roughly by interest (licences unchecked):
   - [ ] **Saliency + auto-framing:** a saliency map and a crop rectangle of the interesting region,
         for automatic camera moves.
-  - [ ] **OCR** (text with boxes): PaddleOCR's ONNX models (Apache-2.0) would fit.
+  - [x] **OCR** (text with boxes): `PaddleOCR.tox`, OnnxTOP's OCR mode (PP-OCRv5 mobile detector +
+        English recognizer, Apache-2.0; Nov 23). Next: a text label on DebugBB's boxes, other languages
+        as presets, tracking lines so the text holds steady.
   - [ ] **Point-prompted segmentation** (SAM 2): already listed under Models (MobileSAM /
         EfficientSAM); they show the use: cut out whatever the audience touches.
   - [ ] **Animal pose** (dogs and cats): e.g. an AP-10K-trained RTMPose (we run RTMPose crops).

@@ -2,7 +2,7 @@
 frames (never blocks TD). POST to the bridge's /run; the report lands in
 build/wrapper-lab.json when done (poll for it).
 
-Each wrapper gets a suitable example image, docs/images/sources/hand.jpg, face.jpg or body.jpg
+Each wrapper gets a suitable example image, docs/images/sources/hand.jpg, face.jpg, body.jpg or text.jpg
 (replace those files to change the README thumbnails), and is cooked until it reports a detection
 (or, for image models, a non-empty result), or until MAX_FRAMES, then SETTLE_FRAMES more. Audio
 wrappers listen to the lab's audio_source (a speech clip) until a sentence shows as a caption. With
@@ -17,7 +17,8 @@ MAX_FRAMES = 1200
 SETTLE_FRAMES = 90
 SOURCES = Path(project.folder) / 'docs' / 'images' / 'sources'
 IMAGES = {'MediaPipeHands': 'hand.jpg', 'MediaPipeFace': 'face.jpg', 'MediaPipeFaceDetector': 'face.jpg',
-	'YuNet': 'face.jpg', 'HSEmotion': 'face.jpg', 'MediaPipeSegment': 'face.jpg', 'DAViDNormals': 'face.jpg'}
+	'YuNet': 'face.jpg', 'HSEmotion': 'face.jpg', 'MediaPipeSegment': 'face.jpg', 'DAViDNormals': 'face.jpg',
+	'PaddleOCR': 'text.jpg'}
 DEFAULT_IMAGE = 'body.jpg'
 # Video instead of a photo (local media, gitignored): optical flow wants real motion. Without the file
 # the photo is used and the lab's moving_source sways it.

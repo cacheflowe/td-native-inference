@@ -189,13 +189,14 @@ namespace
 		size_t plane = (size_t)w * h;
 		T* item = dst + (size_t)k * plane * 3;
 		size_t i = (size_t)y * w + x;
-		if (k >= numBoxes)
+		const float u = (x + 0.5f) / w;
+		if (k >= numBoxes || u > boxes[k].fillW)
 		{
 			for (int c = 0; c < 3; c++)
 				item[nhwc ? i * 3 + c : c * plane + i] = toElem<T>(0.f);
 			return;
 		}
-		float4 c = sampleCrop(src, fmt, srcW, srcH, boxes[k], (x + 0.5f) / w, (y + 0.5f) / h);
+		float4 c = sampleCrop(src, fmt, srcW, srcH, boxes[k], u / boxes[k].fillW, (y + 0.5f) / h);
 		writePixel<T>(item, i, plane, nhwc, bgr, norm, c);
 	}
 

@@ -1,0 +1,28 @@
+{
+	"name": "RTMW",
+	"label": "RTMW Whole Body",
+	"plugin": "OnnxTOP",
+	"kind": "landmarks",
+	"tracker": "rtmw",
+	"detector": "Yolo26Detect",
+	"converter": "rtmw_convert",
+	"demo": false,
+	"preset": {
+		"Model": "models/onnx/rtmpose/rtmw-dw-x-l/end2end.onnx",
+		"Mode": "posecrops",
+		"Inputnorm": "imagenet",
+		"Cropdat": "crop_boxes",
+		"Cropscale": 1.25,
+		"Confthreshold": 0.3
+	},
+	"model": [
+		"Cropscale",
+		"Confthreshold"
+	],
+	"tracking": [
+		"Tracklossframes",
+		"Outputsmoothing",
+		"Jointthreshold",
+		"Hideoffimage"
+	]
+}

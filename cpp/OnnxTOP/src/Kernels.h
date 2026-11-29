@@ -65,10 +65,12 @@ struct CropBox
 	float	x1, y1, x2, y2;
 	float	cosA = 1.f, sinA = 0.f;
 	int		replicate = 0;
+	float	fillW = 1.f;	// fraction of the destination width the crop fills; the rest is 0 (OCR's padding)
 };
 
 // Crop-and-classify input: batch item k (< numBoxes) is boxes[k] resized to dstW x dstH
-// (bilinear), normalized like launchPreprocess; items numBoxes..batch-1 are zeroed.
+// (bilinear; to fillW * dstW x dstH, the rest 0), normalized like launchPreprocess; items
+// numBoxes..batch-1 are zeroed.
 // boxes is device memory.
 cudaError_t launchCropPreprocess(cudaSurfaceObject_t src, TexFormat fmt, int srcW, int srcH,
 	const CropBox* boxes, int numBoxes, int batch, const InputNorm& norm, const InputLayout& layout,

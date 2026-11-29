@@ -8,16 +8,21 @@
 //   onnxtop_tool.exe <TD bin dir> <model.onnx> [tensorrt|cuda] [iterations] [fp32]
 //                    [--size <w> <h>] [--norm unit|imagenet|signed|byte] [--bgr] [--raw | --movenet]
 //                    [--image <raw RGBA8 file> <w> <h> --out <prefix>]
+//                    [--ocr <rec.onnx> <dict.txt> [--recwidth <w>]]
 //
 // --size sets the input size for models with dynamic H/W (e.g. Depth Anything: multiples of 14).
 // --raw replaces the YOLO decode with the TOP's Raw mode (min/max normalized output 0, mapped
 // back to the image) and writes <prefix>_raw.pgm.
+//
+// --ocr: the model is a PaddleOCR detector; runs the TOP's OCR mode (OcrRunner) on --image with
+// that recognizer and dictionary and prints the lines (needs --size, --norm imagenet --bgr).
 //
 // Without --image: times bare inference on a zeroed input.
 // With --image: emulates exactly what the TOP does with a TD texture -- uploads the image as a
 // BGRA8 cudaArray stored bottom row first (TD's layout), then letterbox -> inference -> YOLO
 // decode -> matte composite into an RGBA16Float cudaArray. Writes <prefix>_matte.pgm and
 // <prefix>_overlay.ppm (top-down) and prints the detections.
+#include "OcrRunner.h"
 #include "OnnxEngine.h"
 #include "TrtBuilder.h"
 #include "YoloDecoder.h"
@@ -143,7 +148,8 @@ int main(int argc, char** argv)
 	int imgW = 0, imgH = 0, dynW = 0, dynH = 0;
 	bool rawMode = false, moveNet = false, yuNet = false, bgr = false, graph = false;
 	std::vector<CropBox> crops;	// --crop x1 y1 x2 y2 (source px, top-down), repeatable
-	int batch = 0;
+	int batch = 0, recWidth = 480;
+	std::string ocrRec, ocrDict;
 	InputNormKind normKind = InputNormKind::Unit;
 	for (int i = 1; i < argc; i++)
 	{
@@ -184,6 +190,13 @@ int main(int argc, char** argv)
 		}
 		else if (a == "--batch" && i + 1 < argc)
 			batch = atoi(argv[++i]);
+		else if (a == "--ocr" && i + 2 < argc)
+		{
+			ocrRec = argv[++i];
+			ocrDict = argv[++i];
+		}
+		else if (a == "--recwidth" && i + 1 < argc)
+			recWidth = atoi(argv[++i]);
 		else if (a == "--bgr")
 			bgr = true;
 		else if (a == "--graph")
@@ -292,6 +305,51 @@ int main(int argc, char** argv)
 		layout.nhwc = isNHWC(in.shape);
 		layout.bgr = bgr;
 
+		if (!ocrRec.empty())
+		{
+			// Same path as the TOP's OCR mode: letterbox -> detector -> OcrRunner (boxes, crops, recognizer).
+			std::vector<std::string> chars;
+			if (!ocr::loadDictionary(ocrDict, chars, err))
+			{
+				printf("%s\n", err.c_str());
+				return 1;
+			}
+			EngineConfig rc = cfg;
+			rc.modelPath = ocrRec;
+			rc.inputW = recWidth;
+			rc.inputH = 48;
+			rc.batch = 8;
+			OnnxEngine rec;
+			if (!rec.load(rc, err))
+			{
+				printf("Recognizer load failed: %s\n", err.c_str());
+				return 1;
+			}
+			printf("recognizer %s %s\n", shapeString(rec.inputs()[0].shape).c_str(), rec.providerDescription().c_str());
+			OcrRunner runner;
+			OcrOptions opt;
+			std::vector<double> pipe, post, recog;
+			for (int i = 0; i < (std::max)(iters, 1); i++)
+			{
+				auto a = Clock::now();
+				launchPreprocess(inSurf, TexFormat::BGRA8, lb, norm, layout, in.device, 114.f / 255.f, stream);
+				if (!engine.run(err) || !runner.run(engine, lb, rec, chars, inSurf, TexFormat::BGRA8, imgW, imgH, opt, stream, err))
+				{
+					printf("OCR failed: %s\n", err.c_str());
+					return 1;
+				}
+				pipe.push_back(msSince(a));
+				post.push_back(runner.postMs());
+				recog.push_back(runner.recMs());
+			}
+			printStats("OCR pipeline (det+boxes+rec):", pipe);
+			printStats("  boxes (read-back + DB):", post);
+			printStats("  recognition (crops+runs):", recog);
+			for (const OcrLine& l : runner.lines())
+				printf("%.2f %.2f '%s' [[%.0f, %.0f], [%.0f, %.0f], [%.0f, %.0f], [%.0f, %.0f]]\n", l.boxScore, l.conf, l.text.c_str(),
+					l.pts[0], l.pts[1], l.pts[2], l.pts[3], l.pts[4], l.pts[5], l.pts[6], l.pts[7]);
+			return 0;
+		}
 		if (!crops.empty())
 		{
 			// Same path as the TOP's Classify Crops mode: crop -> batch -> run -> softmax.

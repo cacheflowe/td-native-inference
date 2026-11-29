@@ -16,6 +16,8 @@ import os
 from pathlib import Path
 
 MAX_FRAMES = 900
+DELETE_AFTER = 90		# delete cases: frames the consumer cooks the running wrapper before the delete
+SURVIVE_FRAMES = 150	# ... and frames TD has to keep running afterwards to count as survived
 
 
 def _issues(nodes, method):
@@ -101,10 +103,59 @@ def _poll():
 		run('args[0]()', _poll, delayFrames=1)
 		return
 	_record(wrapper, frames)
+	if container.fetch('cases')[0].get('delete'):
+		_start_delete(wrapper)
+		return
+	_finish_case()
+
+
+def _finish_case():
+	container = me.parent()
 	cases = container.fetch('cases')
 	cases.pop(0)
 	container.store('cases', cases)
 	run('args[0]()', _next, delayFrames=1)
+
+
+def _start_delete(wrapper):
+	"""The delete-a-running-wrapper crash: a consumer cooks the wrapper's output every frame, then the
+	wrapper is destroyed between cooks while the consumer keeps cooking (now without an input)."""
+	container = me.parent()
+	debug = next(c for c in wrapper.outputConnectors if c.outOP.name == 'debug')
+	consumer = container.create('glslTOP', 'consumer')	# the default shader samples input 0
+	consumer.inputConnectors[0].connect(debug)
+	consumer.viewer = True
+	container.store('wrapper_name', wrapper.name)
+	container.store('delete_frames', 0)
+	run('args[0]()', _delete_poll, delayFrames=1)
+
+
+def _note(**values):
+	"""Into the partial report right away, so a crash shows how far the case got."""
+	container = me.parent()
+	report = container.fetch('report')
+	report[container.fetch('wrapper_name')].setdefault('delete', {}).update(values)
+	container.store('report', report)
+	Path(os.environ['TDNI_RESULT'] + '.partial').write_text(json.dumps(report, indent=1, default=str), encoding='utf-8')
+
+
+def _delete_poll():
+	container = me.parent()
+	frames = container.fetch('delete_frames') + 1
+	container.store('delete_frames', frames)
+	consumer = container.op('consumer')
+	wrapper = container.op(container.fetch('wrapper_name'))
+	consumer.cook(force=True)
+	if frames == DELETE_AFTER and wrapper is not None:
+		stats = wrapper.op('inference_stats')
+		_note(before={name: stats[name][0] for name in ('loaded', 'infer_ms') if stats[name] is not None}, deleting=True)
+		wrapper.destroy()
+		_note(destroy_returned=True)
+	if frames < DELETE_AFTER + SURVIVE_FRAMES:
+		run('args[0]()', _delete_poll, delayFrames=1)
+		return
+	_note(survived=True, consumer_errors=consumer.errors())
+	_finish_case()
 
 
 def _record(wrapper, frames):
@@ -144,7 +195,13 @@ def build_driver():
 		startup = container.create('executeDAT', 'startup')
 		startup.par.create = True
 		startup.par.start = True
-		startup.text = ("import os\ndef onStart():\n\tif os.environ.get('TDNI_RESULT') and not parent().fetch('started', False):\n"
+		# TDNI_SAVE_TOE: save this as a .toe and quit (run_clean_wrapper.ps1 -LocalPlugins launches a .toe,
+		# because TD only loads a Plugins folder that sits next to the .toe it starts on).
+		startup.text = ("import os\ndef onStart():\n\tsave = os.environ.get('TDNI_SAVE_TOE')\n"
+			"\tif save and not parent().fetch('started', False):\n\t\tparent().store('started', True)\n"
+			"\t\trun(\"op(args[0]).unstore('started'); project.save(args[1]); project.quit(force=True)\", parent().path, save, delayFrames=30)\n"
+			"\t\treturn\n"
+			"\tif os.environ.get('TDNI_RESULT') and not parent().fetch('started', False):\n"
 			"\t\tparent().store('started', True)\n\t\trun(\"op(args[0]).module.start()\", parent().op('test_driver').path, delayFrames=30)\n"
 			"def onCreate():\n\tonStart()\n")
 		container.save(destination.as_posix(), createFolders=True)

@@ -147,12 +147,17 @@ OnnxEngine::~OnnxEngine()
 	release();
 }
 
-void OnnxEngine::release()
+void OnnxEngine::release(const std::function<void(const char*)>& trace)
 {
+	auto step = [&](const char* what) { if (trace) trace(what); };
 	// Order matters: binding/values reference the session and our device buffers.
+	step("binding");
 	myBinding.reset();
+	step("input values");
 	myInputValues.clear();
+	step("output values");
 	myOutputValues.clear();
+	step("state tensors");
 	for (auto& st : myStates)
 	{
 		st.zero = Ort::Value(nullptr);
@@ -163,7 +168,9 @@ void OnnxEngine::release()
 	if (myScalarDevice)
 		cudaFree(myScalarDevice);
 	myScalarDevice = nullptr;
+	step("session");
 	mySession.reset();
+	step("device buffers");
 	for (auto* list : { &myInputs, &myOutputs })
 	{
 		for (auto& t : *list)

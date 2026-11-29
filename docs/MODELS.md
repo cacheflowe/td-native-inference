@@ -171,6 +171,8 @@ the hand and foot ends.
 
 Both are AGPL-3.0; there's no Apache-licensed object detector in the set yet.
 
+Text in the frame (signs, labels, a held-up card): **PaddleOCR Text Reader**, one row per line with the text.
+
 ### Cutting a person out (mattes)
 
 | You need | Use | Why |
@@ -417,6 +419,16 @@ depth (near = bright; **Range Smoothing** steadies its range), TOP 3 the normals
 TOP 4 the matte; TOP 2 is the input as usual. This is also the DAViD depth to use: the separate
 ViT-B depth model squeezes its output into a range too narrow for TensorRT's half precision (it comes
 out banded) and costs 43 ms at full precision. MIT, `fetch_models.cmd`.
+
+### PaddleOCR Text Reader (`PaddleOCR.tox`)
+Finds lines of text in the image and reads them: one row per line in `out_tracks` with `text`,
+`conf` (how sure the reading is), the box (`u1, v1, u2, v2`), its `angle` and the rotated box's
+corners. Reads rotated and vertical text; English by default (PP-OCRv5 also has recognizers for
+Latin-script, Cyrillic, Greek, Korean, Thai, Arabic, Indic and Chinese text: set **Recognizer Model**
+and **Dictionary**, see `models/README.md`). **Min Text Confidence** drops doubtful reads, **Box
+Threshold** finds fainter text when lowered, **Max Detections** caps the lines. Text detection runs
+at **Dynamic Size** (960 x 544): small text in a large frame needs more. No tracking: the rows are
+this frame's lines. GPU. PaddleOCR PP-OCRv5 mobile, Apache-2.0.
 
 ### HSEmotion Face Emotion (`HSEmotion.tox`)
 Finds faces with a built-in YuNet and adds emotion scores to each face track: `emotion_label`
