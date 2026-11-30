@@ -4,7 +4,7 @@ Model files aren't committed (they're large, and some licenses don't allow redis
 Put them here with this layout. The wrappers refer to them as `models/...`; the plugins look for
 that path under the project folder first, then under the folder holding the plugin DLL (an
 installed `Documents/Derivative/Plugins/td-native-inference/models/`). The release zip bundles
-every model below except YOLO26, RVM, Kokoro, DAViD, DepthART and Depth Anything 3, which `scripts/fetch_models.ps1` downloads.
+every model below except YOLO26, RVM, Kokoro, DAViD, DepthART and Depth Anything 3, which `scripts/fetch_models.ps1` downloads. The list of what it downloads (URLs, sizes, SHA-256, licenses) is `manifest.json` in this folder; `fetch_models.ps1 -DryRun` shows what a folder is missing.
 
 ```
 models/

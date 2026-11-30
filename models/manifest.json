@@ -1,0 +1,214 @@
+{
+	"about": "Models that are not in the release zip (or are, but a source checkout downloads). Read by scripts/fetch_models.ps1 (and the per-wrapper downloader, docs/TODO-model-downloads.md). Every file is pinned and checked by SHA-256. bundled: the release zip already has it. accept: the user must agree to the license first.",
+	"models": [
+		{
+			"id": "yolo26",
+			"name": "YOLO26",
+			"wrappers": [
+				"Yolo26Detect",
+				"Yolo26Seg",
+				"Yolo26Pose"
+			],
+			"license": "AGPL-3.0",
+			"bundled": false,
+			"accept": {
+				"switch": "AcceptAgpl",
+				"prompt": "Download the YOLO26 models under these terms? [y/N]",
+				"terms": "YOLO26 (Ultralytics) is licensed under AGPL-3.0: https://www.ultralytics.com/license\nUsing it in a project you distribute or run as a network service carries AGPL obligations\nunless you hold an Ultralytics Enterprise license."
+			},
+			"skip_switch": "SkipYolo",
+			"files": [
+				{
+					"path": "onnx/yolo26/yolo26s.onnx",
+					"size": 38239663,
+					"url": "https://huggingface.co/onnx-community/yolo26s-ONNX/resolve/37669b009f416cb1df28751257d6ec5f8e4b4e20/onnx/model.onnx",
+					"sha256": "c72bc5ad4e7f7c87666a051d0f01fc02d084688c1ca78e825031827a0590efb1"
+				},
+				{
+					"path": "onnx/yolo26/yolo26s-seg.onnx",
+					"size": 41911848,
+					"url": "https://huggingface.co/zwh20081/yolo26-onnx/resolve/08680d55d85937d5b759a9926fd2b1378d413c74/yolo26s-seg.onnx",
+					"sha256": "66e12271280d46570f6afb3da87521b2392848a52ce27223dcfc801847b07c67"
+				},
+				{
+					"path": "onnx/yolo26/yolo26n-pose.onnx",
+					"size": 12081961,
+					"url": "https://huggingface.co/onnx-community/yolo26n-pose-ONNX/resolve/8a9197eeec75fdb4953322a455126ca6d9780b41/onnx/model.onnx",
+					"sha256": "6ca5dc9681e0305708085715427f50779c761d5abfddaa0c38ac7c2d89b56085"
+				}
+			]
+		},
+		{
+			"id": "rvm",
+			"name": "Robust Video Matting",
+			"wrappers": [
+				"RVM"
+			],
+			"license": "GPL-3.0",
+			"bundled": false,
+			"accept": {
+				"switch": "AcceptGpl",
+				"prompt": "Download the RVM model under these terms? [y/N]",
+				"terms": "Robust Video Matting (PeterL1n/RobustVideoMatting) is licensed under GPL-3.0:\nhttps://github.com/PeterL1n/RobustVideoMatting/blob/master/LICENSE\nDistributing it, or a project that ships it, carries GPL-3.0 obligations."
+			},
+			"skip_switch": "SkipRvm",
+			"files": [
+				{
+					"path": "onnx/rvm/rvm_mobilenetv3_fp32.onnx",
+					"size": 14975696,
+					"url": "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx",
+					"sha256": "88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828"
+				}
+			]
+		},
+		{
+			"id": "kokoro",
+			"name": "Kokoro-82M text to speech",
+			"wrappers": [
+				"MediaPipeTextToSpeech"
+			],
+			"license": "Apache-2.0",
+			"bundled": false,
+			"skip_switch": "SkipKokoro",
+			"files": [
+				{
+					"path": "tts/kokoro_int8_fp16.litertlm",
+					"size": 294783298,
+					"url": "https://huggingface.co/litert-community/Kokoro-82M/resolve/33ad69fec6c4d9eb10a547aaf9a8c63e7c446a56/kokoro_int8_fp16.litertlm",
+					"sha256": "e7b931ee5d4b7104012a838c9eee240d19ea69cb3ca269041a3274f83dbb7fa1"
+				}
+			]
+		},
+		{
+			"id": "david",
+			"name": "DAViD human depth / normals / matte (Microsoft)",
+			"wrappers": [
+				"DAViDNormals",
+				"DAViDMatte",
+				"DAViDHuman"
+			],
+			"license": "MIT",
+			"bundled": false,
+			"accept": {
+				"switch": "AcceptDavid",
+				"prompt": "Download the DAViD models? [y/N]"
+			},
+			"skip_switch": "SkipDavid",
+			"files": [
+				{
+					"path": "onnx/david/normal-model-vitb16_384.onnx",
+					"size": 449232211,
+					"url": "https://facesyntheticspubwedata.z6.web.core.windows.net/iccv-2025/models/normal-model-vitb16_384.onnx",
+					"sha256": "3d37ecc812b6b50a09c514f3c8c8ad95da5cd6ae9b68c425bc52f1c9cd78c344"
+				},
+				{
+					"path": "onnx/david/foreground-segmentation-model-vitb16_384.onnx",
+					"size": 449231719,
+					"url": "https://facesyntheticspubwedata.z6.web.core.windows.net/iccv-2025/models/foreground-segmentation-model-vitb16_384.onnx",
+					"sha256": "2bf71a4756fb4356d98d07fa4a284120a6a08a1b0989d90c01067ef6dd6c489d"
+				},
+				{
+					"path": "onnx/david/multi-task-model-vitl16_384.onnx",
+					"size": 1380619058,
+					"url": "https://facesyntheticspubwedata.z6.web.core.windows.net/iccv-2025/models/multi-task-model-vitl16_384.onnx",
+					"sha256": "cf993e33ac7d6acac642c59b1512bdf97cd576975e93fe5c9697f3425023b6c1"
+				}
+			]
+		},
+		{
+			"id": "depthart",
+			"name": "DepthART",
+			"wrappers": [
+				"DepthART"
+			],
+			"license": "Non-commercial weights",
+			"bundled": false,
+			"accept": {
+				"switch": "AcceptDepthArt",
+				"prompt": "Download the DepthART model under these terms? [y/N]",
+				"terms": "DepthART (xuefeng-cvr/DepthART): the code is CC BY 4.0, but the checkpoints were trained with supervision from\nDepth Anything V2-Large (CC BY-NC 4.0); see \"License and Third-Party Notices\" in https://github.com/xuefeng-cvr/DepthART\nTreat the weights as non-commercial: personal and research use."
+			},
+			"skip_switch": "SkipDepthArt",
+			"files": [
+				{
+					"path": "onnx/depthart/relative_mnv4m_slim_spf_448_default.onnx",
+					"size": 24155097,
+					"url": "https://huggingface.co/Fengxue93/DepthART/resolve/1874712d9eab9e0010695855f1bbf8d480828a29/onnx/relative_mnv4m_slim_spf_448_default.onnx",
+					"sha256": "825114de5341612386de409f82f5dfb0496bb9afa559565ac633466bf172fb71"
+				}
+			]
+		},
+		{
+			"id": "depth-anything-3",
+			"name": "Depth Anything 3 Base (ByteDance Seed, onnx-community export)",
+			"wrappers": [
+				"DepthAnything3"
+			],
+			"license": "Apache-2.0",
+			"bundled": false,
+			"skip_switch": "SkipDepthAnything3",
+			"files": [
+				{
+					"path": "onnx/depth-anything-v3/base/model.onnx",
+					"size": 646912,
+					"url": "https://huggingface.co/onnx-community/depth-anything-v3-base/resolve/c56b234c94b459a116d5dc782edf4f2db5889276/onnx/model.onnx",
+					"sha256": "d9e7775d8b0340ce9416cfdb4356651ef72abab75eb1485f0aeefa352d78255c"
+				},
+				{
+					"path": "onnx/depth-anything-v3/base/model.onnx_data",
+					"size": 412068352,
+					"url": "https://huggingface.co/onnx-community/depth-anything-v3-base/resolve/c56b234c94b459a116d5dc782edf4f2db5889276/onnx/model.onnx_data",
+					"sha256": "09de4dcff3fefe48b04fedbf146151f3339e6115416a72bf9b36dee3aafd03bd"
+				}
+			]
+		},
+		{
+			"id": "neuflow",
+			"name": "NeuFlow v2 optical flow (ONNX export by ibaiGorordo)",
+			"wrappers": [
+				"NeuFlowV2"
+			],
+			"license": "Apache-2.0",
+			"bundled": true,
+			"skip_switch": "SkipNeuFlow",
+			"files": [
+				{
+					"path": "onnx/neuflow/neuflow_mixed.onnx",
+					"size": 42202229,
+					"url": "https://github.com/ibaiGorordo/ONNX-NeuFlowV2-Optical-Flow/releases/download/0.1.0/neuflow_mixed.onnx",
+					"sha256": "7a07929423133f9267e33aec322873ef1dfcb17224020f30c794e569d353624d"
+				}
+			]
+		},
+		{
+			"id": "paddleocr",
+			"name": "PaddleOCR PP-OCRv5 text detector + English recognizer",
+			"wrappers": [
+				"PaddleOCR"
+			],
+			"license": "Apache-2.0",
+			"bundled": true,
+			"skip_switch": "SkipPaddleOcr",
+			"files": [
+				{
+					"path": "onnx/paddleocr/PP-OCRv5_mobile_det.onnx",
+					"size": 4819576,
+					"url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
+					"sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+				},
+				{
+					"path": "onnx/paddleocr/en_PP-OCRv5_mobile_rec.onnx",
+					"size": 7830888,
+					"url": "https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/english/rec.onnx",
+					"sha256": "4e16deb22c4da6468bdca539b2cd3c8687825538b67109177c47d359ab994cd7"
+				},
+				{
+					"path": "onnx/paddleocr/ppocrv5_en_dict.txt",
+					"size": 1416,
+					"url": "https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/english/dict.txt",
+					"sha256": "e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6"
+				}
+			]
+		}
+	]
+}
