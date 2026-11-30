@@ -374,7 +374,7 @@ std::string download(const std::string& url, const std::wstring& part, long long
 int wmain(int argc, wchar_t** argv) {
 	std::wstring models, manifestPath, statusPath;
 	std::string id;
-	bool accept = false, check = false;
+	bool accept = false, check = false, background = false;
 	for (int i = 1; i < argc; ++i) {
 		std::wstring a = argv[i];
 		auto next = [&]() { return i + 1 < argc ? std::wstring(argv[++i]) : std::wstring(); };
@@ -384,7 +384,11 @@ int wmain(int argc, wchar_t** argv) {
 		else if (a == L"--status") statusPath = next();
 		else if (a == L"--accept") accept = true;
 		else if (a == L"--check") check = true;
+		else if (a == L"--background") background = true;
 	}
+	// Below-normal CPU priority: a multi-GB download and its hash shouldn't compete with TouchDesigner's frames.
+	// (Windows' background mode also lowers disk priority, which made a 280 MB download 30x slower, so it is opt-in: --background.)
+	SetPriorityClass(GetCurrentProcess(), background ? PROCESS_MODE_BACKGROUND_BEGIN : BELOW_NORMAL_PRIORITY_CLASS);
 	Status st;
 	st.path = statusPath;
 	st.model = id;
