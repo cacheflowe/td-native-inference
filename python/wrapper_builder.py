@@ -381,15 +381,17 @@ def _sources(comp, kind):
 
 def _build_ocr_debug_table(comp, tracks):
 	"""A raw OCR table (id, class, conf, u1..v2, text, ...) in the tracker's columns, which is what
-	DebugBB draws: the label is the text and its confidence, the box the axis-aligned one."""
+	DebugBB draws: the label is the text and its confidence, the box the axis-aligned one, and the
+	rotated box's corners ride along (DebugBB draws those as a quad when it sees them)."""
 	table = comp.create('scriptDAT', 'debug_table')
 	table.inputConnectors[0].connect(tracks)
 	comp.op('debug_table_callbacks').text = (
 		"import colorsys\n"
+		"CORNERS = ('tl_u', 'tl_v', 'tr_u', 'tr_v', 'br_u', 'br_v', 'bl_u', 'bl_v')\n"
 		"def onCook(scriptOp):\n"
 		"\tsrc = scriptOp.inputs[0]\n"
 		"\tscriptOp.clear()\n"
-		"\tscriptOp.appendRow(['track_id', 'label', 'score', 'cx', 'cy', 'w', 'h', 'x_left', 'x_right', 'y_top', 'y_bottom', 'r', 'g', 'b'])\n"
+		"\tscriptOp.appendRow(['track_id', 'label', 'score', 'cx', 'cy', 'w', 'h', 'x_left', 'x_right', 'y_top', 'y_bottom', 'r', 'g', 'b', 'tl_u', 'tl_v', 'tr_u', 'tr_v', 'br_u', 'br_v', 'bl_u', 'bl_v'])\n"
 		"\tif src.numRows < 2:\n"
 		"\t\treturn\n"
 		"\tcols = {c.val: i for i, c in enumerate(src.row(0))}\n"
@@ -401,7 +403,7 @@ def _build_ocr_debug_table(comp, tracks):
 		"\t\tlabel = get('text') + ' ' + str(round(conf * 100)) + '%'\n"
 		"\t\tscriptOp.appendRow([r - 1, label, round(conf, 3), round((u1 + u2) / 2, 4), round((v1 + v2) / 2, 4),\n"
 		"\t\t\tround(u2 - u1, 4), round(v2 - v1, 4), round(u1, 4), round(u2, 4), round(v2, 4), round(v1, 4)]\n"
-		"\t\t\t+ [round(c, 3) for c in color])\n")
+		"\t\t\t+ [round(c, 3) for c in color] + [get(k) for k in CORNERS])\n")
 	return table.outputConnectors[0]
 
 

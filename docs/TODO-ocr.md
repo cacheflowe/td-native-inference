@@ -39,7 +39,7 @@ Per `TODO.md` and `CLAUDE.md`:
 
 ---
 
-**Done Nov 29 (interim):** the wrapper's `debug_table` Script DAT (spec key `debug_adapter: ocr`) turns the raw OCR rows into the tracker's columns, so DebugBB draws a colour box and the text with its confidence per line. Boxes are axis-aligned; rotated quads and a label colour readable on light images are still open. Measured Nov 29: 5.5 ms per cook with TensorRT (detector 1.2, recognizer 1.4, decode 3.75; 5 lines, 1280x720).
+**Done Nov 29 (interim):** the wrapper's `debug_table` Script DAT (spec key `debug_adapter: ocr`) turns the raw OCR rows into the tracker's columns, so DebugBB draws a colour box and the text with its confidence per line. DebugBB (shared tox, `scripts/lab/debugbb_quads.py` added the layer) draws each line as a quad through its four corners when the table has `tl_u..bl_v`, so rotated text gets a tight rotated box; other wrappers are unchanged. A label colour readable on light images is still open (the white labels are DebugBB's for every detector). Measured Nov 29: 5.5 ms per cook with TensorRT (detector 1.2, recognizer 1.4, decode 3.75; 5 lines, 1280x720).
 
 ## Phase 3: Line Tracking (Hold Text Steady)
 
