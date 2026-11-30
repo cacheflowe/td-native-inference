@@ -53,6 +53,8 @@ models/onnx/rtmw3d/
 # Hand-built demos are private: their sources (demos/, saved with the project by Demos/save_demos)
 # and exports. The generated workbenches are public.
 /demos/
+# All non-public work (private demos, labs), saved by the dev project's /project1/save_private
+/private/
 tox/demos/*
 !tox/demos/VisionDemo.tox
 !tox/demos/AudioDemo.tox

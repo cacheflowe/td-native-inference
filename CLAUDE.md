@@ -9,7 +9,7 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
 
 | Path | What |
 |---|---|
-| `td-native-inference.toe` | Dev project. `/project1/WrapperLab`: the generated standalone wrappers on a test image (audio wrappers on `audio_source`, a speech clip in `build/`; text to speech on `text_source`). `/project1/VisionDemo` and `/project1/AudioDemo`: the generated workbenches (one toggle per model); `/project1/Components`: the hand-built components (Relight, Projector Map, Capsule Matte, Latency Loop, Lead Check); `/project1/Demos`: the hand-built demos (private, see below), one camera in. `/project1/AudioLab`: MediaPipe Audio CHOP tests and the caption chain (`scripts/lab/build_captions.py`). `/project1/startup` puts `python/` on `sys.path` |
+| `td-native-inference-dev.toe` | **The dev project, where agents work** (gitignored; TD saves it incrementally, so the open file is often `-dev.N.toe`). `td-native-inference.toe` (tracked) is the public showcase: the demos and the bridge, changed only on purpose. In the dev project: `/project1/WrapperLab`: the generated standalone wrappers on a test image (audio wrappers on `audio_source`, a speech clip in `build/`; text to speech on `text_source`). `/project1/VisionDemo` and `/project1/AudioDemo`: the generated workbenches (one toggle per model); `/project1/Components`: the hand-built components (Relight, Projector Map, Capsule Matte, Latency Loop, Lead Check); `/project1/Demos`: the hand-built demos (private, see below), one camera in. `/project1/AudioLab`: MediaPipe Audio CHOP tests and the caption chain (`scripts/lab/build_captions.py`). `/project1/startup` puts `python/` on `sys.path`. The demos and labs are external toxes in `private/` (below) |
 | `wrappers/<Model>.json` | One spec per model tox: custom OP type, presets, output kind, tracker mode, and the curated parameters the wrapper exposes |
 | `cpp/OnnxTOP/`, `cpp/MediaPipeTOP/`, `cpp/MediaPipeCHOP/` | Plugin sources. MediaPipeTOP also compiles `../OnnxTOP/src/Kernels.cu`, so keep them side by side. MediaPipeCHOP (audio: classify, transcribe) loads `libmediapipe.dll` from next to itself |
 | `cpp/Tracking/` | The tracker in C++ (`docs/TODO-tracking-cpp.md`): the core, the Tracker DAT (`TrackerDAT.dll`, every wrapper's tracker) and `tracker_replay.dll` for the replay tests. Its own output is the reference: `tests/test_tracking_replay.py` / `test_tracking_extras.py` replay the fixtures in `tests/data/tracking/`, `tests/test_joint_gate.py` checks the joint gate; after a deliberate change regenerate with `--golden` and review the diff |
@@ -45,14 +45,18 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
   and components wired together). Components and demos other than MixamoPuppet / HandsGeometry
   (own build scripts) and VisionDemo / AudioDemo (generated) are built by hand: in
   `/project1/Components/<Name>` and `/project1/Demos/<Name>`. Edit them there like any network,
-  never in a generator. **Hand-built demos are private** (the user's IP): `Demos/save_demos` saves
-  each to `demos/<Name>.tox` (untracked) on project save and the `.toe` keeps only the path (Save
-  Backup of External off), so never commit `demos/` or `tox/demos/` beyond the two generated ones and the public
+  never in a generator. **Non-public work is private** (the user's IP): the dev project's
+  `/project1/save_private` saves each hand-built demo to `private/demos/<Name>.tox` and each lab (its `LABS`:
+  WrapperLab, PuppetLab, TrackingLab, Components, ...) to `private/labs/<Name>.tox` on project save (untracked),
+  and the `.toe` keeps only the path (Save Backup of External off). Add a new lab to `LABS`. Never commit
+  `private/` or `tox/demos/` beyond the two generated ones and the public
   `PersonSplitDemo` (an example the user chose to publish; `.gitignore` lists it).
   A demo links its components as external toxes (`tox/components/<Name>.tox`). POST
   `scripts/export_hand_built.py` to export both kinds (cuts shared-tox links and file syncs in the
   saved copy, loads the icon); `REFRESH_WRAPPERS = True` first rebuilds the wrappers inside each from
-  their specs, keeping position, wires and changed parameters (then save the `.toe`). A new
+  their specs, keeping position, wires and changed parameters (then save the `.toe`). For the labs and
+  private demos, `scripts/lab/refresh_hand_built.py` does the same safely (PHASE `quiesce`, then `refresh` 60+
+  frames later). A new
   component needs its tox in `release-manifest.json`, a card in `scripts/build_icons.py`'s `DEMOS`
   and a section in `docs/MODELS.md` (Components).
 - **Node icons:** `python scripts/build_icons.py` (outside TD; headless Chrome/Edge) renders each
@@ -70,9 +74,10 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
   folder first, then under the folder holding the plugin DLL, so a preset path works in dev and in an
   installed `Plugins/<folder>/models/`. TensorRT engines cache in `trt_cache/` next to each model;
   delete a cache folder to force a rebuild.
-- **Agent access to the running project:** drag `../td-http-api/build/TdHttpApi.tox` into
-  `/project1` once and save. Check `GET /server-info`'s `label` before testing, since other TD apps
-  may run bridges on 3031–3040. TouchDesigner docs: the bridge's `/help`.
+- **Agent access to the running project:** both project files hold the td-http-api bridge. Ports (3031–3040)
+  change between sessions, so find one by label: `P=$(python scripts/find_bridge.py)` (the dev project,
+  `td-native-inference-dev`), `python scripts/find_bridge.py td-native-inference` for the public one. Work in the
+  dev project. TouchDesigner docs: the bridge's `/help`.
 - **Never do heavy Python work on a background thread inside TD.** One deadlocked TD on
   Nov 6, 2026. Slice work across frames with `run()`, or use a separate process.
 - **Never delete a running ONNX wrapper that feeds a live network: it crashes TD** (reproduced Nov 18,
@@ -81,8 +86,13 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
   frames later), or wire the replacement in first and leave the old one switched off. Write-up,
   other crashes, and how to catch the next one (`plugins/onnxtop-lifecycle.log`,
   `scripts/enable_td_dumps.ps1`): [docs/learnings/td-crashes.md](docs/learnings/td-crashes.md). A
-  crash loses everything unsaved in the running project: save demos (`Demos/save_demos`) and the
-  `.toe` before risky steps, and do risky steps one at a time with a liveness check between.
+  crash loses everything unsaved in the running project: save the dev `.toe` (it saves `private/` too)
+  before risky steps, and do risky steps one at a time with a liveness check between.
+- **Nothing loads at open:** OnnxTOP and MediaPipeTOP never start a load while Active is off. Every wrapper has
+  **Active On Start** (default off): on load and on project open Active is set from it, and saving the project
+  writes Active as it (the live value is put back after the save), because opening a project cooks before `onStart`.
+  VisionDemo / AudioDemo do the same with **Models On Start**. Check with a fresh TD on the saved file (open it from
+  the repo folder, find its bridge on a new port, read the `loaded` channels, stop it by PID).
 - **Models unload when off:** OnnxTOP frees a model's GPU memory `Unload After` (30 s) after Active
   goes off, and the wrappers / VisionDemo pulse `Unload` for models that don't cook. Check it with
   `nvidia-smi`'s total memory: the `loaded` info channel goes stale while a wrapper isn't cooking.
