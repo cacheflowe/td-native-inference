@@ -87,6 +87,10 @@ LAYOUT = {
 	'tracker/script_joints': (2, -150), 'tracker/out_joints': (3, -150),
 	'tracker/script_bones': (2, -300), 'tracker/out_bones': (3, -300),
 	'detector': (1, -20), 'crop_boxes': (2, 320), 'rtmw_info': (2, 60), 'detector_gate': (0, 320),
+	# Model download: code and callbacks, then the node card (a band under the outputs).
+	'model_manifest': (0, -340), 'model_download': (1, -340), 'download_exec': (2, -340), 'model_start': (3, -340),
+	'dl_bg': (0, -980), 'dl_title': (1, -980), 'dl_detail': (2, -980), 'dl_bar_back': (3, -980), 'dl_bar': (4, -980),
+	'dl_card': (5, -980), 'viewer_switch': (6, -980),
 }
 LAYOUT_KIND = {
 	# No tracker or visualizers: the resized result sits right after inference.
@@ -793,6 +797,137 @@ def _build_pages(comp, spec, plugin, tracker):
 		watch.text = UNLOAD_WATCH
 
 
+MODEL_MANIFEST = 'models/manifest.json'
+
+
+def _model_entry(spec):
+	"""This wrapper's slice of models/manifest.json: the model entry that lists the wrapper, with only the files
+	its preset points at (plus an ONNX external-data file named <model>_data). None when nothing it needs can be
+	downloaded (the models in the release zip, MediaPipe's)."""
+	manifest = root() / MODEL_MANIFEST
+	if not manifest.exists():
+		return None
+	refs = [value.replace('\\', '/') for value in spec.get('preset', {}).values()
+		if isinstance(value, str) and value.replace('\\', '/').startswith('models/')]
+	for model in json.loads(manifest.read_text(encoding='utf-8'))['models']:
+		if spec['name'] not in model['wrappers']:
+			continue
+		files = [f for f in model['files'] if any(('models/' + f['path']) == r or ('models/' + f['path']).startswith(r + '_') for r in refs)]
+		if files:
+			return dict(model, id=f"{model['id']}.{spec['name'].lower()}", files=files)
+	return None
+
+
+# Node card per Downloadview (0 is the icon): background, title.
+DOWNLOAD_BG = ((0.1, 0.1, 0.1), (0.05, 0.2, 0.6), (0.75, 0.42, 0.05), (0.6, 0.08, 0.08))
+DOWNLOAD_TITLE = ('', 'DOWNLOADING MODEL', 'MODEL NEEDED', 'DOWNLOAD FAILED')
+
+
+def _build_download(comp, spec, plugin):
+	"""The wrapper downloads its own model (python/model_download.py, cpp/ModelFetch): the Download page, the
+	embedded pinned file list, and a status card the node's viewer shows (and a tint) while the model is missing,
+	so it is obvious why there is no output yet. The plugin only gets Active once Modelready is on."""
+	entry = _model_entry(spec)
+	if entry is None:
+		return False
+	manifest = comp.create('textDAT', 'model_manifest')
+	manifest.text = json.dumps({'models': [entry]}, indent=1)
+	_synced_dat(comp, 'model_download', 'python/model_download.py')
+	page = comp.appendCustomPage('Download')
+	accept = entry.get('accept')
+	if accept:
+		toggle = page.appendToggle('Acceptlicense', label='Accept License')[0]
+		toggle.default = False
+		toggle.help = (accept.get('terms') or entry['license']) + '\nTicking this starts the download.'
+	elif entry.get('auto', True):
+		toggle = page.appendToggle('Autodownload', label='Auto Download')[0]
+		toggle.val = toggle.default = True
+		toggle.help = 'Download the model by itself when it is missing. Off: pulse Download Model.'
+	page.appendPulse('Downloadmodel', label='Download Model')[0].help = 'Download the missing model file(s). Resumes a partial download.'
+	page.appendPulse('Canceldownload', label='Cancel Download')[0].help = 'Stop; the partial file stays and the next download resumes it.'
+	status = page.appendStr('Modelstatus', label='Model Status')[0]
+	status.val = status.default = ''
+	status.readOnly = True
+	progress = page.appendFloat('Downloadprogress', label='Download Progress')[0]
+	progress.normMin, progress.normMax = 0, 1
+	progress.readOnly = True
+	ready = page.appendToggle('Modelready', label='Model Ready')[0]
+	ready.val = ready.default = True
+	ready.readOnly = True
+	ready.help = 'The model files are there. The plugin only loads (Active) once this is on.'
+	view = page.appendInt('Downloadview', label='Viewer State')[0]
+	view.readOnly = True
+	view.help = '0 the node icon, 1 downloading, 2 needs a click, 3 failed.'
+	plugin.par.Active.expr = 'parent().par.Active.eval() and parent().par.Modelready.eval()'
+
+	execute = comp.create('parameterexecuteDAT', 'download_exec')
+	execute.par.op = '..'
+	execute.par.pars = ' '.join(n for n in ('Acceptlicense', 'Autodownload', 'Downloadmodel', 'Canceldownload') if hasattr(comp.par, n))
+	execute.par.valuechange = True
+	execute.par.onpulse = True
+	execute.text = ("def onValueChange(par, prev):\n\tparent().op('model_download').module.on_value(par)\n"
+		"def onPulse(par):\n\tparent().op('model_download').module.on_pulse(par)\n")
+	start = comp.create('executeDAT', 'model_start')
+	start.par.start = True
+	start.par.create = True
+	start.text = ("def onStart():\n\tparent().op('model_download').module.check()\n"
+		"def onCreate():\n\tparent().op('model_download').module.check()\n")
+
+	# The card: a coloured background, a title, the status line and a progress bar, switched in over the icon.
+	width, height = ICON_SIZE
+	state = 'parent().par.Downloadview.eval()'
+	bg = comp.create('constantTOP', 'dl_bg')
+	bg.par.outputresolution = 'custom'
+	bg.par.resolutionw, bg.par.resolutionh = width, height
+	for index, channel in enumerate(('colorr', 'colorg', 'colorb')):
+		bg.par[channel].expr = f'{tuple(c[index] for c in DOWNLOAD_BG)}[{state}]'
+	title = comp.create('textTOP', 'dl_title')
+	detail = comp.create('textTOP', 'dl_detail')
+	for node, text, size, y in ((title, f'{DOWNLOAD_TITLE}[{state}]', 0.115, 0.3), (detail, "parent().par.Modelstatus.eval()", 0.062, 0.0)):
+		node.par.outputresolution = 'custom'
+		node.par.resolutionw, node.par.resolutionh = width, height
+		node.par.text.expr = text
+		node.par.fontsizex = node.par.fontsizey = size * height
+		node.par.fontsizexunit = node.par.fontsizeyunit = 'pixels'
+		node.par.bgalpha = 0
+		node.par.wordwrap = True
+		node.par.alignx = 'center'
+		node.par.positionunit = 'fraction'
+		node.par.positionx, node.par.positiony = 0, y	# measured from the middle, like the rectangles'
+	bar_back = comp.create('rectangleTOP', 'dl_bar_back')
+	bar = comp.create('rectangleTOP', 'dl_bar')
+	for node in (bar_back, bar):
+		node.par.outputresolution = 'custom'
+		node.par.resolutionw, node.par.resolutionh = width, height
+		node.par.sizeunit = node.par.centerunit = 'fraction'
+		node.par.bgalpha = 0
+		node.par.centery = -0.34	# a Rectangle TOP's centre is measured from the middle of the image
+		node.par.sizey = 0.09
+	bar_back.par.sizex, bar_back.par.centerx = 0.84, 0
+	bar_back.par.fillcolorr = bar_back.par.fillcolorg = bar_back.par.fillcolorb = 0
+	bar_back.par.fillalpha = 0.45
+	bar.par.fillcolorr = bar.par.fillcolorg = bar.par.fillcolorb = 1
+	bar.par.sizex.expr = "0.84 * max(0.012, parent().par.Downloadprogress.eval())"
+	bar.par.centerx.expr = "-0.42 + me.par.sizex.eval() / 2"
+	card = comp.create('compositeTOP', 'dl_card')
+	card.par.operand = 'over'
+	_connect(card, detail, title, bar, bar_back, bg)	# the first input is on top
+	switch = comp.create('switchTOP', 'viewer_switch')
+	switch.par.index.expr = f'int({state} > 0)'
+	return True
+
+
+def _wire_download_viewer(comp, icon):
+	"""After the icon exists: the node viewer is the switch between it (input 0) and the download card."""
+	switch = comp.op('viewer_switch')
+	if switch is None:
+		return
+	_connect(switch, icon if icon is not None else comp.op('debug'), comp.op('dl_card'))
+	switch.viewer = False
+	comp.par.opviewer = './viewer_switch'
+	comp.viewer = True
+
+
 def _layout(comp, spec):
 	if spec.get('input') in INPUT_KINDS:
 		positions = {'scores': LAYOUT_AUDIO_SCORES, 'speech': LAYOUT_AUDIO_SPEECH}.get(spec['kind'], LAYOUT_AUDIO)
@@ -906,10 +1041,13 @@ def build(spec, parent_comp, name=None):
 		_connect(output, comp.op(suffix))
 	_connect(comp.create('outCHOP', 'out_channels'), _build_channels(comp))
 	_build_performance(comp, spec)
+	downloads = _build_download(comp, spec, plugin)
 	for node in comp.findChildren():
 		node.viewer = False
 	_layout(comp, spec)
-	_add_icon(comp, comp.name, './debug')
+	icon = _add_icon(comp, comp.name, './debug')
+	if downloads:
+		_wire_download_viewer(comp, icon)
 	_restore_wires(comp, inputs, outputs)
 	return comp
 

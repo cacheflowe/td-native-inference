@@ -50,6 +50,28 @@ callbacks), only for wrappers whose model is not bundled:
 5. Test a clean install with `tests/run_clean_wrapper.ps1` (no models present, download from
    the tox, model runs).
 
+## Status (Nov 30)
+
+Decided: the downloader is our own code, a C++ process (not a Python thread, not inside the plugin), so it works for
+every plugin and can't take TD down; the tox drives it from embedded Python and shows it on the node.
+
+- Step 1 done: `models/manifest.json`, `fetch_models.ps1` reads it (`-DryRun`).
+- Step 2 done: `cpp/ModelFetch` (`modelfetch.exe`): WinHTTP, Range resume, SHA-256, status JSON, one instance per model
+  (named mutex), exit codes 0 ready / 1 error / 2 license not accepted / 3 already running. Tested: dry run, accept gate,
+  resume of a 100 MB partial, a corrupted partial rejected and removed.
+- Step 3 done for the ONNX wrappers (`python/model_download.py`, `wrapper_builder._build_download`): each wrapper embeds the
+  pinned files its preset uses (DAViD Normals downloads 449 MB, not 2.1 GB), a **Download** page (Accept License or Auto
+  Download, Download Model, Cancel Download, Model Status, Download Progress), holds the plugin off (`Modelready`) until the
+  files exist, then pulses Reload. The node's viewer becomes a status card (blue DOWNLOADING MODEL with a bar, orange MODEL
+  NEEDED, red DOWNLOAD FAILED) and the node is tinted; the icon returns when ready. Tested with the exported
+  `PaddleOCR.tox` dropped into a project with two model files missing: started by itself, downloaded, byte-identical,
+  loaded, no errors. `auto` in the manifest: permissive and modest downloads start on their own; accept-gated ones start
+  when the license is ticked; DAViD waits for Download Model.
+- Not done: the audio wrappers (text to speech's Kokoro file: its path is the plugin's default, not in the preset, and
+  `_build_audio` has its own load flow); a nested wrapper's detector model (none is downloadable today); the demos (each
+  wrapper inside shows its own card; no aggregate button yet); a clean-install test with no models at all
+  (`tests/run_clean_wrapper.ps1`); `fetch_models.ps1` could call `modelfetch.exe` instead of Invoke-WebRequest (resume).
+
 ## Open questions
 
 - Python subprocess vs. a native downloader in OnnxTOP (WinHTTP, own thread): the native route

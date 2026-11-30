@@ -28,7 +28,12 @@ image, tables with stable track ids, and CHOP channels. More detail on each:
 2. Copy its `td-native-inference` folder into `Documents\Derivative\Plugins\` (create `Plugins` if
    it doesn't exist). Restart TouchDesigner, and click **Allow** when it asks to load
    `OnnxTOP.dll`, `MediaPipeTOP.dll`, `MediaPipeCHOP.dll`, `TrackerDAT.dll` and `PuppetCHOP.dll`.
-3. **Optional, for YOLO26, Robust Video Matting, DAViD, DepthART, Depth Anything 3 and text to speech:** in the installed folder, double-click
+3. **Models that aren't in the zip download themselves.** A tox whose model is missing (YOLO26, Robust Video Matting, DAViD,
+   DepthART, Depth Anything 3) shows a blue **DOWNLOADING MODEL** card on its node, with a progress bar, and turns on when the
+   file is there. Permissive, modest models start on their own; YOLO26, RVM and DepthART need you to tick **Accept License** on
+   the tox's **Download** page (their licenses are AGPL / GPL / non-commercial), and DAViD (2.3 GB) waits for **Download Model**.
+   An orange **MODEL NEEDED** card says which. To fetch everything ahead of time instead (and for text to speech), in the installed
+   folder, double-click
    `fetch_models.cmd`. It downloads, checksum-verified, into the folder's `models\`:
    - **YOLO26** (about 90 MB). It's AGPL-3.0, so it isn't in the zip, and the script asks first.
    - **Robust Video Matting** (about 15 MB). It's GPL-3.0, so it isn't in the zip, and the script asks first.

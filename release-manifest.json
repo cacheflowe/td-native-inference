@@ -51,6 +51,7 @@
 	"map": {
 		"plugins/OnnxTOP.dll": "td-native-inference/OnnxTOP.dll",
 		"plugins/onnxtop_tool.exe": "td-native-inference/onnxtop_tool.exe",
+		"plugins/modelfetch.exe": "td-native-inference/modelfetch.exe",
 		"plugins/MediaPipeTOP.dll": "td-native-inference/MediaPipeTOP.dll",
 		"plugins/MediaPipeCHOP.dll": "td-native-inference/MediaPipeCHOP.dll",
 		"plugins/TrackerDAT.dll": "td-native-inference/TrackerDAT.dll",

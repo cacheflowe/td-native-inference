@@ -1,5 +1,5 @@
 {
-	"about": "Models that are not in the release zip (or are, but a source checkout downloads). Read by scripts/fetch_models.ps1 (and the per-wrapper downloader, docs/TODO-model-downloads.md). Every file is pinned and checked by SHA-256. bundled: the release zip already has it. accept: the user must agree to the license first.",
+	"about": "Models that are not in the release zip (or are, but a source checkout downloads). Read by scripts/fetch_models.ps1 (and the per-wrapper downloader, docs/TODO-model-downloads.md). Every file is pinned and checked by SHA-256. bundled: the release zip already has it. accept: the user must agree to the license first. auto: the wrapper downloads it by itself (permissive license, modest size); otherwise the user ticks Accept License or pulses Download Model.",
 	"models": [
 		{
 			"id": "yolo26",
@@ -11,6 +11,7 @@
 			],
 			"license": "AGPL-3.0",
 			"bundled": false,
+			"auto": false,
 			"accept": {
 				"switch": "AcceptAgpl",
 				"prompt": "Download the YOLO26 models under these terms? [y/N]",
@@ -46,6 +47,7 @@
 			],
 			"license": "GPL-3.0",
 			"bundled": false,
+			"auto": false,
 			"accept": {
 				"switch": "AcceptGpl",
 				"prompt": "Download the RVM model under these terms? [y/N]",
@@ -69,6 +71,7 @@
 			],
 			"license": "Apache-2.0",
 			"bundled": false,
+			"auto": true,
 			"skip_switch": "SkipKokoro",
 			"files": [
 				{
@@ -89,6 +92,7 @@
 			],
 			"license": "MIT",
 			"bundled": false,
+			"auto": false,
 			"accept": {
 				"switch": "AcceptDavid",
 				"prompt": "Download the DAViD models? [y/N]"
@@ -123,6 +127,7 @@
 			],
 			"license": "Non-commercial weights",
 			"bundled": false,
+			"auto": false,
 			"accept": {
 				"switch": "AcceptDepthArt",
 				"prompt": "Download the DepthART model under these terms? [y/N]",
@@ -146,6 +151,7 @@
 			],
 			"license": "Apache-2.0",
 			"bundled": false,
+			"auto": true,
 			"skip_switch": "SkipDepthAnything3",
 			"files": [
 				{
@@ -170,6 +176,7 @@
 			],
 			"license": "Apache-2.0",
 			"bundled": true,
+			"auto": true,
 			"skip_switch": "SkipNeuFlow",
 			"files": [
 				{
@@ -188,6 +195,7 @@
 			],
 			"license": "Apache-2.0",
 			"bundled": true,
+			"auto": true,
 			"skip_switch": "SkipPaddleOcr",
 			"files": [
 				{
