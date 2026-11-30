@@ -82,7 +82,7 @@ LAYOUT = {
 	'bones': (6, -380), 'out_bones': (7, -380),
 	'inference_stats': (5, -540), 'channels': (6, -540), 'out_channels': (7, -540),
 	'track_values': (4, -680), 'track_channels': (5, -680), 'tracker_stats': (4, -820),
-	'component': (0, -100), 'model_pulses': (1, -100), 'unload_watch': (1, -180), 'local': (0, -260),
+	'component': (0, -100), 'model_pulses': (1, -100), 'unload_watch': (1, -180), 'start_state': (2, -180), 'local': (0, -260),
 	'tracker/in_info': (0, 0), 'tracker/script_tracks': (1, 0), 'tracker/out_tracks': (3, 0),
 	'tracker/script_joints': (2, -150), 'tracker/out_joints': (3, -150),
 	'tracker/script_bones': (2, -300), 'tracker/out_bones': (3, -300),
@@ -112,7 +112,7 @@ LAYOUT_AUDIO = {
 	'captions': (5, 230), 'transparent': (5, 380), 'preview': (6, 230), 'debug': (7, 230),
 	'transcript': (2, -100), 'out_transcript': (7, -100), 'latest': (3, -240), 'out_latest': (7, -240),
 	'inference_stats': (0, -540), 'status': (1, -540), 'channels': (2, -470), 'out_channels': (7, -470),
-	'component': (0, -100), 'model_pulses': (0, -260),
+	'component': (0, -100), 'model_pulses': (0, -260), 'start_state': (0, -340),
 }
 LAYOUT_AUDIO_SCORES = {
 	'input': (0, 180), 'inference': (1, 180), 'keep_cooking': (1, 330), 'info': (1, 20),
@@ -120,7 +120,7 @@ LAYOUT_AUDIO_SCORES = {
 	'top_lines': (3, 380), 'top_text': (4, 380), 'transparent': (5, 520), 'preview': (6, 450), 'debug': (7, 450),
 	'top': (2, -100), 'out_top': (7, -100),
 	'events': (2, -300), 'inference_stats': (0, -540), 'status': (1, -540), 'channels': (3, -420),
-	'out_channels': (7, -420), 'component': (0, -100), 'model_pulses': (0, -260),
+	'out_channels': (7, -420), 'component': (0, -100), 'model_pulses': (0, -260), 'start_state': (0, -340),
 }
 LAYOUT_AUDIO_SPEECH = {
 	'input': (0, 20), 'inference': (1, 180), 'keep_cooking': (1, 330),
@@ -740,12 +740,37 @@ def _build_depth_stack(comp, spec):
 	_connect(stack, comp.op('input'), comp.op('input2'))
 
 
+# Whenever the tox loads or the project opens, Active is set from Active On Start (off by default): opening a project
+# must not load every model it holds into GPU memory. Active driven by an expression (a demo's toggle) is left alone.
+START_STATE = (
+	"def _apply():\n"
+	"\tactive = parent().par.Active\n"
+	"\tif active.mode == ParMode.CONSTANT:\n"
+	"\t\tactive.val = bool(parent().par.Activeonstart.eval())\n"
+	"def onStart():\n\t_apply()\n"
+	"def onCreate():\n\t_apply()\n")
+
+
+def _add_start_state(comp, page):
+	"""Active On Start, right after Active, and the Execute DAT applying it on load."""
+	toggle = page.appendToggle('Activeonstart', label='Active On Start')[0]
+	toggle.val = toggle.default = False
+	toggle.help = ('Off: the model starts switched off whenever the project opens or the tox loads, so it holds no GPU memory '
+		'until you turn Active on. On: for a show machine that must come up running.')
+	start = comp.create('executeDAT', 'start_state')
+	start.par.start = True
+	start.par.create = True
+	start.text = START_STATE
+
+
 def _build_pages(comp, spec, plugin, tracker):
 	model_page = comp.appendCustomPage('Model')
 	pulses = []
 	for name in (*ALWAYS_EXPOSED, *spec.get('model', ()), *ALWAYS_PULSES, *(n for n in UNLOAD_PARS if hasattr(plugin.par, n))):
 		_, found = _expose(model_page, plugin, name)
 		pulses += found
+		if name == 'Active':
+			_add_start_state(comp, model_page)
 	for name, choices in spec.get('menus', {}).items():
 		_restrict_menu(comp.par[name], choices)
 	if spec['kind'] == 'classifier':
@@ -1238,6 +1263,8 @@ def _build_audio(comp, spec):
 	pulses = []
 	for name in (*ALWAYS_EXPOSED, *spec.get('model', ()), *ALWAYS_PULSES):
 		pulses += _expose(model_page, plugin, name)[1]
+		if name == 'Active':
+			_add_start_state(comp, model_page)
 	if pulses:
 		forward = comp.create('parameterexecuteDAT', 'model_pulses')
 		forward.par.op = '..'
@@ -1477,6 +1504,7 @@ def build_demo(parent_comp, names, name='VisionDemo'):
 	if position is not None:
 		demo.nodeX, demo.nodeY = position
 	models = demo.appendCustomPage('Models')
+	_models_on_start(models)
 	controls = {}
 	views = {}	# wrapper name -> its Show menu (wrappers with extra outputs: which one is its layer)
 	for spec in specs:
@@ -1592,9 +1620,26 @@ def _model_gate(demo, controls):
 	startup = demo.create('executeDAT', 'initialize')
 	startup.par.create = True
 	startup.par.start = True
-	startup.text = ("def onCreate():\n\trun(\"args[0].module.apply()\", parent().op('model_controls'), delayFrames=1)\n"
+	# Models start off whenever the demo loads or the project opens (unless Models On Start): done right here, before
+	# anything cooks, so no model loads into memory just because it was on when the file was saved.
+	startup.text = (f'CONTROLS = {controls!r}\n'
+		"def onCreate():\n"
+		"\tdemo = parent()\n"
+		"\tif not demo.par.Modelsonstart.eval():\n"
+		"\t\tfor control, name in CONTROLS.items():\n"
+		"\t\t\tdemo.par[control] = False\n"
+		"\t\t\tdemo.op(name).allowCooking = False\n"
+		"\trun(\"args[0].module.apply()\", demo.op('model_controls'), delayFrames=1)\n"
 		"def onStart():\n\tonCreate()\n")
 	return gate, startup
+
+
+def _models_on_start(page):
+	toggle = page.appendToggle('Modelsonstart', label='Models On Start')[0]
+	toggle.val = toggle.default = False
+	toggle.help = ('Off: every model starts switched off whenever the project opens or this demo loads, so nothing loads into '
+		'memory until you turn it on. On: the toggles keep the state they were saved with.')
+	return toggle
 
 
 def build_audio_demo(parent_comp, name='AudioDemo'):
@@ -1609,6 +1654,7 @@ def build_audio_demo(parent_comp, name='AudioDemo'):
 	if position is not None:
 		demo.nodeX, demo.nodeY = position
 	models = demo.appendCustomPage('Models')
+	_models_on_start(models)
 	controls = {}
 	for wrapper_name in (classifier, listener, speaker):
 		spec = load_spec(wrapper_name)

@@ -72,7 +72,8 @@ private:
 		bool operator==(const Companion& o) const { return path == o.path && inputW == o.inputW && inputH == o.inputH && batch == o.batch; }
 		bool operator!=(const Companion& o) const { return !(*this == o); }
 	};
-	void		manageLoading(const EngineConfig& desired, const std::vector<Companion>& companions);
+	// mayStart false (Active off): hand over a finished load, but never start one.
+	void		manageLoading(const EngineConfig& desired, const std::vector<Companion>& companions, bool mayStart);
 	bool		sameModelConfig(const EngineConfig& a, const EngineConfig& b);
 	// Frees the model and its GPU memory (a load in progress is cancelled); the next cook with Active on
 	// loads it again (a cached TensorRT engine takes seconds). Main thread.

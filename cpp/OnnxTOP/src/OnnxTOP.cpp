@@ -461,7 +461,7 @@ void OnnxTOP::getGeneralInfo(TOP_GeneralInfo* ginfo, const OP_Inputs*, void*)
 	ginfo->cookEveryFrameIfAsked = true;
 }
 
-void OnnxTOP::manageLoading(const EngineConfig& desired, const std::vector<Companion>& companions)
+void OnnxTOP::manageLoading(const EngineConfig& desired, const std::vector<Companion>& companions, bool mayStart)
 {
 	// Hand over a finished load (main thread only touches myEngine).
 	{
@@ -485,6 +485,10 @@ void OnnxTOP::manageLoading(const EngineConfig& desired, const std::vector<Compa
 	bool changed = !myHasRequested || !sameModelConfig(desired, myRequestedConfig) || companions != myRequestedCompanions;
 	if (!changed && !myForceReload)
 		return;	// Ready (possibly still upgrading to TensorRT), or Failed with the same config
+	// Active off never starts a load: a project that opens with its models off must hold no GPU memory
+	// (every cooking OnnxTOP used to load its model, then free it Unload After later). It loads when Active goes on.
+	if (!mayStart)
+		return;
 	myForceReload = false;
 
 	// Stops a background TensorRT build (Auto); a finished loader just joins.
@@ -965,7 +969,7 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 			unloadModel();
 	}
 	if (!myUnloaded)
-		manageLoading(desired, companions);
+		manageLoading(desired, companions, active);
 	{
 		std::lock_guard<std::mutex> lock(myLoadMutex);
 		std::string staticPath = myStaticModelPath;

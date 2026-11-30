@@ -256,14 +256,17 @@ void MediaPipeTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 		myResult = MpFrameResult();
 		myWarning = std::string("Set the ") + kModelPars[task] + " parameter to a .task file";
 	}
-	else if (!myWorker || myWorker->config() != cfg || myReload)
+	// Active off never starts the worker (it loads the model): a project that opens with its models off loads none.
+	// A worker already running is kept, so toggling Active doesn't reload.
+	else if (myActive && (!myWorker || myWorker->config() != cfg || myReload))
 	{
 		myWorker.reset();
 		myWorker = std::make_unique<MpWorker>(cfg);
 		myResult = MpFrameResult();
 		myLastInputCooks = -1;
 	}
-	myReload = false;
+	if (myActive)	// a Reload pulsed while off waits for Active
+		myReload = false;
 
 	if (myWorker)
 	{
