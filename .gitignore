@@ -5,6 +5,8 @@ CrashAutoSave*
 *.dmp
 # TD's numbered saves (td-native-inference.12.toe); the plain .toe is tracked
 *.[0-9]*.toe
+# The working project (labs, private demos, the agent bridge); td-native-inference.toe is the public showcase
+td-native-inference-dev.toe
 # TD's per-machine plugin allow-list (computer name + hashes)
 Plugins.json
 # td-http-api bridge: rewritten on every project save (Save Tox With Project) and
