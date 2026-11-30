@@ -742,13 +742,27 @@ def _build_depth_stack(comp, spec):
 
 # Whenever the tox loads or the project opens, Active is set from Active On Start (off by default): opening a project
 # must not load every model it holds into GPU memory. Active driven by an expression (a demo's toggle) is left alone.
+#
+# The project file must also *say* off: opening a project cooks networks before onStart runs, so a wrapper saved with
+# Active on would load before it could be switched off. Saving the project therefore writes Active as Active On Start
+# and puts the live value back right after.
 START_STATE = (
 	"def _apply():\n"
 	"\tactive = parent().par.Active\n"
 	"\tif active.mode == ParMode.CONSTANT:\n"
 	"\t\tactive.val = bool(parent().par.Activeonstart.eval())\n"
 	"def onStart():\n\t_apply()\n"
-	"def onCreate():\n\t_apply()\n")
+	"def onCreate():\n\t_apply()\n"
+	"def onProjectPreSave():\n"
+	"\tactive = parent().par.Active\n"
+	"\tif active.mode == ParMode.CONSTANT and bool(active.eval()) != bool(parent().par.Activeonstart.eval()):\n"
+	"\t\tparent().store('active_live', bool(active.eval()))\n"
+	"\t\tactive.val = bool(parent().par.Activeonstart.eval())\n"
+	"def onProjectPostSave():\n"
+	"\tlive = parent().fetch('active_live', None)\n"
+	"\tif live is not None:\n"
+	"\t\tparent().unstore('active_live')\n"
+	"\t\tparent().par.Active = live\n")
 
 
 def _add_start_state(comp, page):
@@ -760,6 +774,8 @@ def _add_start_state(comp, page):
 	start = comp.create('executeDAT', 'start_state')
 	start.par.start = True
 	start.par.create = True
+	start.par.projectpresave = True
+	start.par.projectpostsave = True
 	start.text = START_STATE
 
 
@@ -1630,7 +1646,28 @@ def _model_gate(demo, controls):
 		"\t\t\tdemo.par[control] = False\n"
 		"\t\t\tdemo.op(name).allowCooking = False\n"
 		"\trun(\"args[0].module.apply()\", demo.op('model_controls'), delayFrames=1)\n"
-		"def onStart():\n\tonCreate()\n")
+		"def onStart():\n\tonCreate()\n"
+		# Opening a project cooks before onStart: the saved file itself has every model off (put back after the save).
+		"def onProjectPreSave():\n"
+		"\tdemo = parent()\n"
+		"\tif demo.par.Modelsonstart.eval():\n"
+		"\t\treturn\n"
+		"\tlive = {control: bool(demo.par[control].eval()) for control in CONTROLS}\n"
+		"\tdemo.store('models_live', live)\n"
+		"\tfor control, name in CONTROLS.items():\n"
+		"\t\tdemo.par[control] = False\n"
+		"\t\tdemo.op(name).allowCooking = False\n"
+		"def onProjectPostSave():\n"
+		"\tdemo = parent()\n"
+		"\tlive = demo.fetch('models_live', None)\n"
+		"\tif live is None:\n"
+		"\t\treturn\n"
+		"\tdemo.unstore('models_live')\n"
+		"\tfor control, on in live.items():\n"
+		"\t\tdemo.par[control] = on\n"
+		"\t\tdemo.op(CONTROLS[control]).allowCooking = on\n")
+	startup.par.projectpresave = True
+	startup.par.projectpostsave = True
 	return gate, startup
 
 
