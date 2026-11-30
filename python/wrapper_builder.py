@@ -1086,7 +1086,8 @@ def build(spec, parent_comp, name=None):
 	for node in comp.findChildren():
 		node.viewer = False
 	_layout(comp, spec)
-	icon = _add_icon(comp, comp.name, './debug')
+	# The model's icon, also for a renamed copy (a lab's 'hands'); a nested detector keeps its debug viewer.
+	icon = _add_icon(comp, comp.name if comp.name == 'detector' else spec['name'], './debug')
 	if downloads:
 		_wire_download_viewer(comp, icon)
 	_restore_wires(comp, inputs, outputs)
@@ -1295,7 +1296,7 @@ def _build_audio(comp, spec):
 	release.readOnly = True
 	for node in comp.findChildren():
 		node.viewer = False
-	_add_icon(comp, comp.name, './debug')
+	_add_icon(comp, spec['name'], './debug')
 
 
 def _transparent_switch(comp, shown, width_expr, height_expr):
