@@ -227,7 +227,7 @@ demos in `tox/demos/`.
 | `YuNet` | video | Face boxes, 5 points, head `yaw`, `pitch`, `roll` | tracks |
 | `HSEmotion` | video | Finds faces and scores 7 emotions each | tracks with `emotion_label`, `emotion_<name>` |
 | `DepthAnything` | video | Relative depth of the whole frame (near is bright) | TOP 1 depth |
-| `DepthAnything3` | video | The same from the newer, crisper Depth Anything 3 (413 MB, `fetch_models.cmd`) | TOP 1 depth |
+| `DepthAnything3` | video | The same from the newer, crisper Depth Anything 3 (413 MB, downloads itself) | TOP 1 depth |
 | `DepthART` | video | The same from a lighter model, a little less accurate (non-commercial weights) | TOP 1 depth |
 | `DepthClean` | video + depth | Fills the holes and noise in a depth camera's depth, guided by its RGB; **two inputs: RGB, then depth aligned to the color** | TOP 1 the cleaned depth (the depth's units), TOP 2 the RGB |
 | `MODNet` | video | Person alpha matte, hair detail included | TOP 1 matte |
@@ -239,21 +239,20 @@ demos in `tox/demos/`.
 | `MediaPipeTextToSpeech` | text or DAT | Speaks text in 54 voices | CHOP 1 audio; TOP 1 caption; DAT `lines` |
 | `MediaPipeSoundClassifier` | audio CHOP | Recognizes 521 sound classes | CHOP 1 scores, CHOP 2 `<name>_onset`; DAT `top` |
 | `components/Relight` | DAViD Depth + Normals + Matte's TOPs, optional hands tracks | Relights a person with two point / spot lights that can follow the hands | TOP 1 relit, CHOP 1 light positions |
-| `components/LatencyLoop` | the camera that sees a projector, optional content | Measures projector-to-camera latency with a flash loop | TOP 1 for the projector, DAT results |
-| `components/LeadCheck` | a tracker's joints DAT | Predicts one joint ahead and draws it beside the raw position | TOP 1 dots, CHOP 1 positions and speed |
-| `components/ProjectorMap` | camera, matte, optional content | Calibrates camera to projector and draws content on the silhouette | TOP 1 for the projector |
-| `components/CapsuleMatte` | a Holistic / Pose joints DAT | Draws the body as capsules between the joints | TOP 1 matte |
 | `demos/VisionDemo` | video | All video models on toggles | TOP 1 composited overlays |
 | `demos/AudioDemo` | audio, optional DAT | The three audio models on toggles | TOP 1, CHOP 1, DATs |
 
-Licenses and fetched models:
+Licenses and downloaded models. A tox whose model isn't in the zip downloads it itself, into the
+installed `models\` folder, showing a card with a progress bar on its node (its **Download** page has
+the switches and the status; `docs/MODEL-DOWNLOADS.md` explains it):
 
-- **YOLO26** (Detect, Seg, Pose) is AGPL-3.0 and **Robust Video Matting** is GPL-3.0. Neither is
-  in the zip. Run `fetch_models.cmd` in the installed folder; it asks before downloading each.
-- **Text to Speech** needs the Kokoro voice (about 280 MB), and **Depth Anything 3** its model
-  (413 MB, Apache-2.0), also from `fetch_models.cmd`.
-- **DepthART**'s weights are non-commercial (trained on CC BY-NC output). Not in the zip; also from
-  `fetch_models.cmd`, which asks first.
+- **YOLO26** (Detect, Seg, Pose, and the person detector inside Holistic GPU) is AGPL-3.0,
+  **Robust Video Matting** is GPL-3.0 and **DepthART**'s weights are non-commercial (trained on
+  CC BY-NC output). None is in the zip; each waits for **Accept License** on its Download page.
+- **Text to Speech** (the Kokoro voice, about 280 MB) and **Depth Anything 3** (413 MB, Apache-2.0)
+  start downloading on their own. **DAViD** (2.3 GB) waits for **Download Model**.
+- `fetch_models.cmd` in the installed folder downloads them all ahead of time (an offline show
+  machine); it asks before each licensed one.
 - Everything else is bundled. Model licenses are in [NOTICE](../NOTICE).
 
 The Models page of each tox in [MODELS.md](MODELS.md#the-models) explains its own parameters and
@@ -270,7 +269,7 @@ columns. Choosing between similar ones:
 
 **Mask a person and composite (MODNet or RVM).**
 
-1. Drop `MODNet.tox` (or `RVM.tox`, after running `fetch_models.cmd`) and wire your camera in.
+1. Drop `MODNet.tox` (or `RVM.tox`, after ticking **Accept License** on its Download page) and wire your camera in.
 2. Wait for the first-run engine build (MODNet; RVM runs on CUDA and starts straight away).
 3. TOP 1 is the matte at the input's size, white where the person is. Use it as the mask of a
    Composite or Over TOP, or multiply it with the input: matte and TOP 2 into a Multiply
@@ -321,8 +320,8 @@ columns. Choosing between similar ones:
   `Documents\Derivative\Plugins\` and one in a `Plugins` folder next to your `.toe`. Keep one and
   restart.
 - **"Model not found ... Looked for models/..."**: the model file is not in the installed
-  `models\` folder. For YOLO26, RVM or text to speech, run `fetch_models.cmd`. Then pulse
-  **Reload** on the tox.
+  `models\` folder. The tox's **Download** page fetches it (or run `fetch_models.cmd`, then
+  pulse **Reload** on the tox).
 - **The first cook is slow, or the frame rate is low at first, and then it improves:** the
   TensorRT engine is building ([section 4](#4-speed-and-latency)). Wait a few minutes. If it
   seems stuck, check `trt_building` in the CHOP.

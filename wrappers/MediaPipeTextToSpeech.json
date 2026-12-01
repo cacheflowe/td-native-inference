@@ -6,6 +6,7 @@
 	"kind": "speech",
 	"preset": {
 		"Task": "speak",
+		"Speakmodel": "models/tts/kokoro_int8_fp16.litertlm",
 		"Text": "Hello from TouchDesigner."
 	},
 	"model": [

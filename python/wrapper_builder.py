@@ -131,6 +131,9 @@ LAYOUT_AUDIO_SPEECH = {
 	'info': (2, -100), 'out_lines': (7, -100),
 	'inference_stats': (0, -540), 'status': (1, -540), 'out_channels': (7, -540),
 	'component': (0, -260), 'model_pulses': (0, -400),
+	'model_manifest': (2, -680), 'model_download': (3, -680), 'download_exec': (4, -680), 'model_start': (5, -680),
+	'dl_bg': (0, -840), 'dl_title': (1, -840), 'dl_detail': (2, -840), 'dl_bar_back': (3, -840), 'dl_bar': (4, -840),
+	'dl_card': (5, -840), 'viewer_switch': (6, -840),
 }
 DOCKED_AUDIO = ('caption_lines_callbacks', 'latest_callbacks', 'top_callbacks', 'events_callbacks',
 	'top_lines_callbacks', 'speaking_text_callbacks')
@@ -869,11 +872,19 @@ def _build_download(comp, spec, plugin):
 	embedded pinned file list, and a status card the node's viewer shows (and a tint) while the model is missing,
 	so it is obvious why there is no output yet. The plugin only gets Active once Modelready is on."""
 	entry = _model_entry(spec)
+	# A wrapper whose own model is in the zip but whose nested detector downloads one (Holistic GPU's YOLO26): show the
+	# detector's Download page and card on this node, forwarding the switches to it, or nobody would find them.
+	nested = comp.op('detector') if entry is None else None
+	if nested is not None and nested.op('model_manifest') is not None:
+		entry = json.loads(nested.op('model_manifest').text)['models'][0]
+	else:
+		nested = None
 	if entry is None:
 		return False
-	manifest = comp.create('textDAT', 'model_manifest')
-	manifest.text = json.dumps({'models': [entry]}, indent=1)
-	_synced_dat(comp, 'model_download', 'python/model_download.py')
+	if nested is None:
+		manifest = comp.create('textDAT', 'model_manifest')
+		manifest.text = json.dumps({'models': [entry]}, indent=1)
+		_synced_dat(comp, 'model_download', 'python/model_download.py')
 	page = comp.appendCustomPage('Download')
 	accept = entry.get('accept')
 	if accept:
@@ -899,20 +910,27 @@ def _build_download(comp, spec, plugin):
 	view = page.appendInt('Downloadview', label='Viewer State')[0]
 	view.readOnly = True
 	view.help = '0 the node icon, 1 downloading, 2 needs a click, 3 failed.'
-	plugin.par.Active.expr = 'parent().par.Active.eval() and parent().par.Modelready.eval()'
 
 	execute = comp.create('parameterexecuteDAT', 'download_exec')
 	execute.par.op = '..'
 	execute.par.pars = ' '.join(n for n in ('Acceptlicense', 'Autodownload', 'Downloadmodel', 'Canceldownload') if hasattr(comp.par, n))
 	execute.par.valuechange = True
 	execute.par.onpulse = True
-	execute.text = ("def onValueChange(par, prev):\n\tparent().op('model_download').module.on_value(par)\n"
-		"def onPulse(par):\n\tparent().op('model_download').module.on_pulse(par)\n")
-	start = comp.create('executeDAT', 'model_start')
-	start.par.start = True
-	start.par.create = True
-	start.text = ("def onStart():\n\tparent().op('model_download').module.check()\n"
-		"def onCreate():\n\tparent().op('model_download').module.check()\n")
+	if nested is not None:
+		ready.help = "The person detector's model is there (its own Download page does the work; this one mirrors it)."
+		for name in ('Modelstatus', 'Downloadprogress', 'Modelready', 'Downloadview'):
+			comp.par[name].expr = f"me.op('detector').par.{name}"	# a bare op() name resolves next to the COMP
+		execute.text = ("def onValueChange(par, prev):\n\top('detector').par[par.name] = par.eval()\n"
+			"def onPulse(par):\n\top('detector').par[par.name].pulse()\n")
+	else:
+		plugin.par.Active.expr = 'parent().par.Active.eval() and parent().par.Modelready.eval()'
+		execute.text = ("def onValueChange(par, prev):\n\tparent().op('model_download').module.on_value(par)\n"
+			"def onPulse(par):\n\tparent().op('model_download').module.on_pulse(par)\n")
+		start = comp.create('executeDAT', 'model_start')
+		start.par.start = True
+		start.par.create = True
+		start.text = ("def onStart():\n\tparent().op('model_download').module.check()\n"
+			"def onCreate():\n\tparent().op('model_download').module.check()\n")
 
 	# The card: a coloured background, a title, the status line and a progress bar, switched in over the icon.
 	width, height = ICON_SIZE
@@ -1291,12 +1309,15 @@ def _build_audio(comp, spec):
 		forward.text = "def onPulse(par):\n\tparent().op('inference').par[par.name].pulse()\n"
 
 	{'transcript': _build_transcript, 'scores': _build_scores, 'speech': _build_speech}[spec['kind']](comp, spec)
+	downloads = _build_download(comp, spec, plugin)	# Kokoro; the other audio models are in the zip
 	release = comp.appendCustomPage('About').appendStr('Version', label='Version')[0]
 	release.val = release.default = version()
 	release.readOnly = True
 	for node in comp.findChildren():
 		node.viewer = False
-	_add_icon(comp, spec['name'], './debug')
+	icon = _add_icon(comp, spec['name'], './debug')
+	if downloads:
+		_wire_download_viewer(comp, icon)
 
 
 def _transparent_switch(comp, shown, width_expr, height_expr):

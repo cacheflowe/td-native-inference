@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **Models download themselves.** A tox whose model isn't in the zip (YOLO26, Robust Video Matting,
+  DAViD, DepthART, Depth Anything 3, the Kokoro voice) fetches it the first time it's on, into the
+  installed `models\` folder: a blue **DOWNLOADING MODEL** card with a progress bar on the node, an
+  orange **MODEL NEEDED** card when it waits for you, and the model turns on when the file is there.
+  Permissive models start on their own; YOLO26, RVM and DepthART wait for **Accept License** (AGPL /
+  GPL / non-commercial) and DAViD (2.3 GB) for **Download Model**, on the tox's new **Download** page.
+  The work is done by `modelfetch.exe` (new, next to the DLLs) in its own process, so TouchDesigner
+  never waits: resumable, SHA-256 checked, pinned to the revisions in `models/manifest.json`.
+  Holistic GPU shows its person detector's YOLO26 download on its own node. `fetch_models.cmd`
+  still downloads everything ahead of time, from the same manifest. See `docs/MODEL-DOWNLOADS.md`.
+- **Nothing loads at open.** OnnxTOP and MediaPipeTOP never start loading a model while Active is
+  off, and every tox has **Active On Start** (default off; VisionDemo and AudioDemo: **Models On
+  Start**). Saving a project stores Active as that setting, so opening a project no longer fills
+  the GPU with every model in it.
+- **PaddleOCR Text Reader** (`PaddleOCR.tox`): finds and reads text in live video (PP-OCRv5 mobile,
+  English; other languages by swapping the recognizer and dictionary). About 5 ms per frame with
+  TensorRT. Each line is a track with its text, confidence and the four corners of a rotated box;
+  the debug overlay draws the boxes along the text's angle with the text beside them. OnnxTOP has a
+  new OCR mode for it. Apache-2.0, in the zip. Also a layer in VisionDemo.
+- **Mixamo Puppet:** **Foot Lock** pins a planted foot to the floor (no skating) with **Leg IK**
+  solving the knees, a One Euro filter on the bone rotations (**Rotation Cutoff**, **Speed
+  Coefficient**) that smooths without lagging fast moves, **Depth Cutoff Scale** for the z jitter, and
+  **Lead (ms)**, which extrapolates the pose to hide some of the camera's latency. **Match
+  Proportions** reshapes the character to the tracked person's widths and limb lengths, and
+  **Auto-Map Bones** maps a non-Mixamo rig onto Mixamo's by its rest positions.
+- **DebugBB** draws rotated boxes when a tracks table carries corner columns.
 - **Person Split** (`components/PersonSplit.tox`) and **PersonSplitDemo** (`demos/PersonSplitDemo.tox`):
   per-person outputs from YOLO26 Segmentation's Instances matte. A cutout and a matte per person
   (2D texture arrays, cropped on each box or full frame), one picked person, a Kinect-style body
@@ -13,16 +39,6 @@
   now. The wrappers (and a nested person detector) and VisionDemo's model toggles trigger it too,
   since a model that doesn't cook has no timer of its own. Both parameters are on every ONNX
   wrapper's Model page.
-- **Capsule Matte** (`components/CapsuleMatte.tox`): draws a person as tapered capsules between the
-  joints of MediaPipe Holistic GPU (or Pose), with a palm and fingers from the hand joints, as a
-  matte for Projector Map. Steadier than a segmentation matte. Projector Map also gained **Verify**
-  (held-out dots, no feedback) and **Content = Input 3 (camera space)**.
-- **Projector Map** (`components/ProjectorMap.tox`), **Latency Loop** and **Lead Check**: the
-  building blocks for projecting onto a moving person. Projector Map calibrates camera to projector
-  by projecting dots (homography, error in px) and draws content through a matte's silhouette at the
-  projector's resolution (erode, feather, outline, a manual-corner fallback); Latency Loop times the
-  projector-to-camera path with a flash loop; Lead Check tunes a prediction lead on one joint.
-  See `docs/MODELS.md` (Components).
 - **Depth Clean** (`DepthClean.tox`): fills the holes, IR shadows and noise in a depth camera's own
   depth map using its RGB. Two inputs (RGB, then depth aligned to the color; any camera, any depth
   units, 0 = no reading); TOP 1 is the cleaned depth at the RGB's resolution in the depth's units.
@@ -30,24 +46,23 @@
   gained a `depth_input` spec key: a second input and a stacking network that feeds one image to
   the OnnxTOP, and a `depth_smooth` key: Temporal Smoothing and Motion Threshold (a per-pixel,
   motion-aware feedback blend) that cut the depth's frame-to-frame jitter by about two thirds.
-- **`fetch_models.ps1` downloads NeuFlow v2** (42 MB, checksum-verified; `-SkipNeuFlow`) when
-  `models\onnx\neuflow\` is missing. The release zip already has it, so only a source checkout
-  (where `.onnx` files are gitignored) needed it.
 - **Depth Anything 3** (`DepthAnything3.tox`): relative depth (near = bright) from the newer Depth
-  Anything (Base, Apache-2.0): crisper edges and more believable structure than V2. 413 MB, so it's
-  downloaded by `fetch_models.cmd` (`-SkipDepthAnything3`); its first TensorRT engine build takes
-  20 minutes or more. Also a layer in VisionDemo.
-- **OnnxTOP:** an image input declared as `[batch, 1, 3, H, W]` (a single view; Depth Anything 3's
-  `pixel_values`) now loads like a `[1, 3, H, W]` one, and Raw mode has an **Invert** toggle
-  (Raw page) that flips the normalized output, for models that predict distance (far = large).
+  Anything (Base, Apache-2.0): crisper edges and more believable structure than V2. 413 MB, so it
+  downloads itself; its first TensorRT engine build takes 20 minutes or more. Also a layer in
+  VisionDemo.
 - **DepthART Fast Depth** (`DepthART.tox`): relative depth (near = bright) from a much lighter
   network than Depth Anything V2 (MobileNetV4, fixed 448 x 448, letterboxed). A little less accurate,
   and weaker on flat walls. The weights are non-commercial (trained on Depth Anything V2-Large's
-  output), so they aren't in the zip: `fetch_models.cmd` downloads and checksum-verifies them (24
-  MB; `-AcceptDepthArt`, `-SkipDepthArt`). Also a layer in VisionDemo.
+  output), so they aren't in the zip: the tox downloads them (24 MB) once you tick Accept License.
+  Also a layer in VisionDemo.
+- **OnnxTOP:** an image input declared as `[batch, 1, 3, H, W]` (a single view; Depth Anything 3's
+  `pixel_values`) now loads like a `[1, 3, H, W]` one, and Raw mode has an **Invert** toggle
+  (Raw page) that flips the normalized output, for models that predict distance (far = large).
 - **Eye gaze** on MediaPipe Face and Holistic: `gaze_x` / `gaze_y` columns in the tracks (Eye Gaze,
   on by default), from the irises against the eye corners. They give where the eyes look within the
   head, in half eye-widths (+x image right, +y up), and work without Blendshapes.
+- **`fetch_models.ps1`** reads `models/manifest.json` (`-DryRun` lists what's missing) and also
+  fetches NeuFlow v2 for a source checkout.
 
 ## v0.6.0 (2026-11-14)
 

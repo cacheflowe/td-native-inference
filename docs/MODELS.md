@@ -188,7 +188,7 @@ Text in the frame (signs, labels, a held-up card): **PaddleOCR Text Reader**, on
 | You need | Use | Why |
 |---|---|---|
 | Depth of a whole scene | **Depth Anything V2** (GPU, ~5 ms at 518²) | Everything in frame, near = bright |
-| The cleanest whole-scene depth | **Depth Anything 3** (GPU, ~10-20 ms at 504², a 20-minute first engine build) | Crisp edges and real structure; near = bright. Apache-2.0, downloaded by `fetch_models.cmd` (413 MB) |
+| The cleanest whole-scene depth | **Depth Anything 3** (GPU, ~10-20 ms at 504², a 20-minute first engine build) | Crisp edges and real structure; near = bright. Apache-2.0, downloads itself (413 MB) |
 | A lighter whole-scene depth (personal use) | **DepthART** (GPU, 3.8 GMAC against 41 for Depth Anything V2-S) | Near = bright; a little less accurate and weaker on flat walls. Non-commercial weights |
 | Clean up a depth camera's own depth (holes, shadows, noise) | **Depth Clean** (GPU, ~8-12 ms) | Takes the camera's RGB and aligned depth; see below |
 | A person's depth, normals and matte | **DAViD Depth + Normals + Matte** (GPU, ~21 ms) | Finer body shape; the background is meaningless |
@@ -251,7 +251,7 @@ agrees with CPU Holistic to a few pixels (face mesh under 1 px on a still photo)
 the landmarks itself the way MediaPipe does, so the tracker's **Output Smoothing** defaults to 0.4
 here (0 on the CPU wrapper): about as steady as CPU Holistic on the body and steadier on the hands,
 for about two thirds of a frame of lag. Lower it for faster response. Needs YOLO26
-(**AGPL-3.0**: `fetch_models.cmd`) for the detector; the converted models are Apache-2.0.
+(**AGPL-3.0**: tick **Accept License** on the Download page) for the detector; the converted models are Apache-2.0.
 
 ### MediaPipe Segmentation (`MediaPipeSegment.tox`)
 A person/background matte. TOP 1 is the mask at the input's resolution. **Segmenter Model**,
@@ -260,13 +260,13 @@ MediaPipe (selfie segmenter), Apache-2.0.
 
 ### YOLO26 Object Detection (`Yolo26Detect.tox`)
 Boxes for the 80 COCO classes (`class_name` column: person, car, dog, ...). **Class Filter** keeps
-one class (-1 = all). GPU. Ultralytics YOLO26s, **AGPL-3.0**: not bundled, run
-`fetch_models.cmd` once (see the README).
+one class (-1 = all). GPU. Ultralytics YOLO26s, **AGPL-3.0**: not bundled; it downloads
+once you tick **Accept License** on its Download page.
 
 ### YOLO26 Segmentation (`Yolo26Seg.tox`)
 Like Object Detection, plus a per-object mask. TOP 1 is the native segmentation matte (at the
 model's resolution), TOP 2 the input, TOP 3 the box overlay. `mask_area_ratio`, `presence` and
-`det_index` columns per track. GPU. Ultralytics YOLO26s-seg, **AGPL-3.0**: run `fetch_models.cmd`.
+`det_index` columns per track. GPU. Ultralytics YOLO26s-seg, **AGPL-3.0**: tick **Accept License** to download it.
 
 - **Mask Box Margin** (Model page) lets each mask fade out past its box instead of being cut at it. Tight boxes otherwise clip hair and raised fingertips in blocky steps. 0 restores the hard crop.
 - **Matte Encoding = Instances** keeps the identity of every masked pixel. TOP 1's channels become:
@@ -294,7 +294,7 @@ Set the GLSL TOP's Input Smoothness to Nearest, so ids aren't blended between ne
 
 ### YOLO26 Pose (`Yolo26Pose.tox`)
 Many people at once, 17 COCO body keypoints each. GPU, and much cheaper per person than MediaPipe
-Pose in crowds. Ultralytics YOLO26n-pose, **AGPL-3.0**: run `fetch_models.cmd`.
+Pose in crowds. Ultralytics YOLO26n-pose, **AGPL-3.0**: tick **Accept License** to download it.
 
 ### MoveNet MultiPose (`MoveNet.tox`)
 Up to 6 people, 17 keypoints each. GPU. **Dynamic Size** sets the inference resolution (multiple
@@ -316,7 +316,7 @@ front of the torso, the floor and wall falling away). TOP 1 is the depth image a
 resolution. **Dynamic Size** sets the inference resolution (multiple of 14; the default 504 x 504);
 **Normalize**, **Range Smoothing** and **Invert** (on: the model predicts distance, far = large, so
 this flips it to near = bright) work as in Raw mode. GPU. Depth Anything 3 Base, Apache-2.0, 413
-MB: run `fetch_models.cmd`. The model is slow to build: the **first TensorRT engine takes 20
+MB: it downloads itself. The model is slow to build: the **first TensorRT engine takes 20
 minutes or more** (until it's ready the node runs on CUDA at about 40-200 ms a frame), and loading
 the cached engine takes about a minute. Per frame it's about 10-20 ms with TensorRT.
 
@@ -329,7 +329,7 @@ the square input leaves blotches in the background. **Normalize** and **Range Sm
 Depth Anything. Against Depth Anything V2-S it's close on people and busy scenes and a little
 noisier, and worse on a flat, featureless wall; the authors report a lower accuracy too (NYUD
 delta1 0.952 against 0.974). GPU. The weights are non-commercial (trained on Depth Anything V2-Large's
-output, CC BY-NC 4.0), so it isn't in the zip: run `fetch_models.cmd`, which asks first. The first
+output, CC BY-NC 4.0), so it isn't in the zip: it downloads once you tick **Accept License**. The first
 run builds a TensorRT engine (a few minutes).
 
 ### Depth Clean (`DepthClean.tox`)
@@ -402,7 +402,7 @@ state from one frame to the next, so it holds up under motion blur and movement 
 per-frame matte such as MODNet. TOP 1 is the matte at the input's resolution. **Dynamic Size** sets
 the inference resolution (multiple of 32); **Scalar Input** is RVM's downsample ratio (0.25 for HD,
 0.5 for SD); **Reset State** forgets the previous frames, e.g. after a cut. GPU (CUDA). RVM is
-**GPL-3.0**, so it isn't in the zip: run `fetch_models.cmd`.
+**GPL-3.0**, so it isn't in the zip: tick **Accept License** to download it.
 
 ### DAViD Normals, Matte (`DAViDNormals.tox`, `DAViDMatte.tox`)
 Microsoft's human-specific models, trained on synthetic people. TOP 1 at the input's resolution:
@@ -411,14 +411,14 @@ Microsoft's human-specific models, trained on synthetic people. TOP 1 at the inp
 - **Matte:** a soft alpha matte with hair detail.
 
 About 10 ms each (RTX 4090 Laptop GPU, TensorRT). The background is meaningless in the normals: mask
-them with a matte. MIT, but 2.3 GB for the DAViD set, so it isn't in the zip: run `fetch_models.cmd`.
+them with a matte. MIT, but 2.3 GB for the DAViD set, so it isn't in the zip: pulse **Download Model** on the Download page.
 
 ### DAViD Depth + Normals + Matte (`DAViDHuman.tox`)
 All three from one larger model (ViT-L) in one inference, about 21 ms. TOP 1 is the person's relative
 depth (near = bright; **Range Smoothing** steadies its range), TOP 3 the normals (0..1 normal map),
 TOP 4 the matte; TOP 2 is the input as usual. This is also the DAViD depth to use: the separate
 ViT-B depth model squeezes its output into a range too narrow for TensorRT's half precision (it comes
-out banded) and costs 43 ms at full precision. MIT, `fetch_models.cmd`.
+out banded) and costs 43 ms at full precision. MIT, downloaded the same way.
 
 ### PaddleOCR Text Reader (`PaddleOCR.tox`)
 Finds lines of text in the image and reads them: one row per line in `out_tracks` with `text`,
@@ -502,7 +502,7 @@ Give it text in either of two ways:
 - **Play Audio** and **Volume** play the voice on the default audio device. Turn Play Audio off to route CHOP 1 yourself.
 
 Model: Kokoro-82M (Apache-2.0), as a LiteRT `.litertlm` bundle with its voices and text front ends.
-It isn't in the zip (280 MB): run `fetch_models.cmd` once (see the README).
+It isn't in the zip (280 MB): the tox downloads it the first time it's on.
 
 ### MediaPipe Sound Classifier (`MediaPipeSoundClassifier.tox`)
 Recognizes 521 kinds of sound, from speech and music to dogs, sirens, clapping and engines. Each
@@ -575,140 +575,6 @@ TOP 1 is the relit image; CHOP 1 the lights' positions and aims (`light1_x`, `li
 small GLSL passes; the cost is in the models feeding it (DAViD Depth + Normals + Matte about 21 ms
 of GPU, MediaPipe Hands on the CPU).
 
-### Latency Loop (`components/LatencyLoop.tox`)
-Measures how long the projector-to-camera path takes, for projecting onto moving people and
-objects. It flashes its output white, watches a camera for the flash and counts the frames in
-between, many times. The result is render + display (projector) lag + camera capture. Add the
-tracking delay (inference) on top to get the lead that prediction needs.
-
-Inputs:
-1. the camera that sees the projection;
-2. optional: content to show between flashes (black without it).
-
-Send TOP 1 to the projector's Window COMP and point the camera at the projected area.
-
-- **Latency page:** **Start** / **Stop**, **Samples**, **Threshold** (the brightness jump, 0 to 1,
-  that counts as seeing the flash; watch **Camera Level** on the Results page to pick it),
-  **Gap Min / Max** (random dark frames between flashes, so flashes land at every phase of the
-  camera's frames), **Timeout** (frames before a flash counts as missed), **Flash Level**,
-  **Resolution**, **Camera ROI** (the part of the camera image to watch, 0 to 1) and
-  **Results File** (JSON, relative to the project folder; empty to skip).
-- **Results page:** status, live camera level, count, misses, median / min / max in ms and the
-  median in frames.
-
-DAT 1 lists each sample (frames, ms). The shortest possible reading is 1 frame: the flash is
-decided at the start of a frame and drawn in it.
-
-### Lead Check (`components/LeadCheck.tox`)
-Predicts one tracked joint ahead in time and draws it next to the raw position, to tune the lead
-that hides latency. Project the overlay onto the person, move, and raise **Lead** until the
-green dot stays on the joint. The input is any tracker's joints DAT (`track_id, name, x, y, ...`,
-e.g. MediaPipe Pose's or Hands' DAT 2).
-
-The joint is smoothed with the same One Euro filter as the Puppet CHOP, and its smoothed speed
-carries it forward. Inference results arrive slower than TouchDesigner's frames, so the filter
-steps only on a new value. The prediction runs from that value's arrival to now + **Lead**.
-
-- **Lead page:** **Joint** (its name in the DAT), **Track ID** (0 = the lowest), **Lead (ms)**,
-  **Count From Measurement** (also cover the time since the last result; on unless the source
-  updates every frame), **Cutoff**, **Speed Coefficient** and **Slope Cutoff** (One Euro, as in
-  the Puppet CHOP), **Max Speed** (caps the speed the lead uses, in image widths / heights per
-  second, to limit overshoot when a movement stops; 0 = off).
-- **Overlay page:** **Dot Size**, **Show Raw** (red ring), **Show Predicted** (green dot),
-  **Show Line**, **Resolution**.
-
-CHOP 1: `raw_x/y`, `smooth_x/y`, the predicted `x/y`, `vx/vy`, `speed`, `age_ms` (time since the
-last result) and `valid`. TOP 1: the dots on black, in the input image's 0-to-1 space (map it onto
-the projector with a Corner Pin or Stoner, or put the camera next to the projector). To view it
-over the camera, composite with Add.
-
-Start the lead at Latency Loop's median plus the tracker's own delay, then adjust it by eye.
-
-### Projector Map (`components/ProjectorMap.tox`)
-Puts a person's silhouette (any matte) into a projector's pixels, to project content onto them.
-It finds where the camera sees the projector, then warps the matte into projector space and draws
-content through it with an eroded, feathered edge. A single homography, so it is exact for one
-plane (a wall) and approximate for a body: the content sticks to the silhouette, not to the 3D
-surface.
-
-Inputs:
-1. the camera that sees the projection;
-2. the matte, white = person (RVM, MODNet, DAViD Matte or MediaPipe Segment; the red channel);
-3. optional: content. By default it is drawn in projector space; **Content** = Input 3 (camera space)
-   warps it with the calibration, to project something made on the camera image (a tracker's
-   overlay, joint dots) so it lands on the real thing.
-
-Send TOP 1 to the projector's Window COMP, at the projector's resolution.
-
-**Putting the output on the projector.** Three things bit us:
-- A Window COMP in **Custom** size shows its TOP at native pixels, so a 1920×1080 output sits in a
-  corner of a 3840×2160 window. Feed it a TOP at the projector's resolution (an upscale in front of
-  the window), or use **Fill**.
-- The Window COMP's **Display** index changes when Windows renumbers the displays (after the
-  projector is moved or replugged), and its offsets skew when the monitors have different display
-  scaling (a 150% primary next to a 100% projector put a window meant for x=3840 at x=5120). Place
-  the open window with `scripts\place_projector_window.ps1`: it uses Windows' own API to put it
-  exactly on the projector's rectangle, above the taskbar.
-- A TD restart closes the Window COMP. Open it again (and place it) **before** calibrating: with
-  nothing projected the camera finds no dots, and the solve is junk. Projector Map rejects a solve
-  whose error is above **Max Error (px)** (30) and keeps the last good one.
-
-- **Map page:** **Output** (Content × Silhouette, Silhouette, Outline, Camera, Test Grid, Content
-  with no silhouette, Camera Grid), **Content** (Input 3 in projector or camera space, White, Stripes, Rainbow),
-  **Projector Resolution**, **Matte Black / White**
-  (the range of the matte that fades from nothing to full), **Erode** (pulls the edge in, in
-  projector pixels, so light doesn't spill past the body) and **Feather** (softens the edge; also the
-  Outline's width).
-- **Calibration page:** **Calibrate** projects a grid of dots one at a time, finds each in the camera
-  and solves the homography (shown as Status, **Error** in projector pixels and **Dots Found**; 1 to 3 px
-  is good, since the camera is lower resolution). **Dots Across / Down**, **Margin**, **Dot Size**,
-  **Settle (ms)** (how long to wait after each dot: at least Latency Loop's median, or the dots
-  smear), **Min Contrast** and **Max Error (px)**. Dots the camera can't see, or only partly, are skipped (6 are needed),
-  and ones that disagree with the rest are dropped. DAT `points` lists them. **Verify** projects 9
-  held-out dots the solve never used and reports the mean and worst error in projector pixels; it
-  checks the calibration without the feedback that **Output** = Camera has (the camera sees its
-  own image).
-
-To calibrate: point the camera at where the projector lands, dim the room, set **Output** to Test
-Grid to check the projector's own framing, then press **Calibrate**. **Output** = Camera Grid shows
-what the solution is: a regular grid drawn in the camera's image space and warped into the projector
-(orange = the camera frame's edge, cyan = its centre lines). In the camera's image it should look
-straight and evenly spaced; from the room it looks keystoned, which is the correction. It is exact for
-the wall's plane only: anything standing in front of the wall (a person) is seen from the camera's
-angle but lit from the projector's, so it lands off by about its distance from the wall times the
-difference of the two viewing angles (the shoulders high when the camera looks up from below). Stand
-close to the wall, calibrate on a flat board at the standing distance, or bring the camera next to
-the projector. Check the result with
-**Output** = Camera: the camera image drawn through the solution should line up with the real
-scene. If the dots can't be found, use **Source** = Manual Corners instead: **Corner 1 to 4** are
-where the camera image's corners (bottom left, bottom right, top right, top left) land in the
-projector (0 to 1); nudge them with **Output** = Camera until the projected camera image lines up
-with the scene.
-
-The camera, the matte and the content run at the camera's frame rate, so the silhouette trails a
-moving body by the whole path's latency (measure it with Latency Loop).
-
-### Capsule Matte (`components/CapsuleMatte.tox`)
-Draws a person as tapered capsules between tracked joints, as a matte: a steadier, hole-free
-alternative to a segmentation matte (YOLO26 Seg, RVM) for Projector Map's matte input. It uses
-the same smoothed joints a puppet uses, so noise in the mask follows the tracker's, not the
-segmentation model's. The input is the joints DAT of MediaPipe Holistic GPU (`pose_*` plus
-`left_hand_*` / `right_hand_*`) or MediaPipe Pose.
-
-TOP 1: the matte in the camera image's uv space (white = body), at **Resolution**, which should
-be the camera's size so the capsules stay round.
-
-- **Capsules page:** **Track ID** (0 = the lowest), **Min Confidence** (a joint below it, and the
-  capsules that need it, are left out), **Body Scale**, **Torso Width**, **Limb Width**, **Head
-  Size**, **Hand Detail** (Holistic's hand joints give a palm and five fingers; off, or without a
-  hand track, one blob from the wrist), **Feather (px)**, and **Size Smoothing**.
-- **Body size:** every radius follows one size, the shoulder width, or 0.8 × the torso length
-  when that is larger (shoulders collapse when the body turns side-on). It is smoothed, so the
-  matte doesn't breathe with the tracking.
-- **Limits:** a body is drawn only from joints the tracker reports; the capsules are 2D, so they
-  don't know about depth or a turned torso. Projector Map warps them through the same
-  calibration as any matte.
-
 ### Person Split (`components/PersonSplit.tox`)
 Splits the people in a YOLO26 Segmentation matte into stable per-person outputs: a cutout, a matte
 and channels for each person, which keep the same output while that person is tracked. Wire
@@ -761,7 +627,7 @@ YOLO26 Segmentation into Person Split, with three uses of the split, picked with
 **Line-up** (each person's cutout on a card in a row: Geometry COMP instancing from Person Split's
 cutouts array and slots CHOP; an empty slot's card is scaled to 0), **Spotlight** (the
 **Spotlight Slot** person sharp over the blurred, dimmed frame) and **Preview**. Wire a camera in;
-the model is AGPL-3.0, so run `fetch_models.cmd` once. CHOP 1 is the slots CHOP.
+the model is AGPL-3.0, so tick **Accept License** on YOLO26 Segmentation's Download page once. CHOP 1 is the slots CHOP.
 
 ### AudioDemo (`demos/AudioDemo.tox`)
 

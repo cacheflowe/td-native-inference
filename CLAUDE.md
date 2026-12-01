@@ -102,7 +102,7 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
   `scripts/export_hand_built.py`. A demo links them as external toxes, so reloading one resets its
   parameters and calibration (the demo's `mode_logic` re-applies its settings every frame; save
   `h_auto` before a reload and write it back after). Output to the projector, per
-  [docs/MODELS.md](docs/MODELS.md#projector-map-componentsprojectormaptox):
+  [docs/PROJECTION.md](docs/PROJECTION.md#projector-map-componentsprojectormaptox):
   - **Reopen the Window COMP after every TD restart, and place it with
     `scripts/place_projector_window.ps1`** (TD's Window offsets skew with mixed display scaling and
     its display index renumbers). A Custom-size window shows its TOP at native pixels: feed it the

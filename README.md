@@ -29,10 +29,10 @@ image, tables with stable track ids, and CHOP channels. More detail on each:
    it doesn't exist). Restart TouchDesigner, and click **Allow** when it asks to load
    `OnnxTOP.dll`, `MediaPipeTOP.dll`, `MediaPipeCHOP.dll`, `TrackerDAT.dll` and `PuppetCHOP.dll`.
 3. **Models that aren't in the zip download themselves.** A tox whose model is missing (YOLO26, Robust Video Matting, DAViD,
-   DepthART, Depth Anything 3) shows a blue **DOWNLOADING MODEL** card on its node, with a progress bar, and turns on when the
+   DepthART, Depth Anything 3, the Kokoro voice for text to speech) shows a blue **DOWNLOADING MODEL** card on its node, with a progress bar, and turns on when the
    file is there. Permissive, modest models start on their own; YOLO26, RVM and DepthART need you to tick **Accept License** on
    the tox's **Download** page (their licenses are AGPL / GPL / non-commercial), and DAViD (2.3 GB) waits for **Download Model**.
-   An orange **MODEL NEEDED** card says which. To fetch everything ahead of time instead (and for text to speech), in the installed
+   An orange **MODEL NEEDED** card says which. To fetch everything ahead of time instead (an offline show machine), in the installed
    folder, double-click
    `fetch_models.cmd`. It downloads, checksum-verified, into the folder's `models\`:
    - **YOLO26** (about 90 MB). It's AGPL-3.0, so it isn't in the zip, and the script asks first.
@@ -46,7 +46,7 @@ Keep the `tox` folder wherever you like, for example next to your projects.
 
 **Updating:**
 - Replace the installed `td-native-inference` folder with the new one, then restart TouchDesigner.
-- Keep the old folder's `models\tts\`, `models\onnx\yolo26\`, `models\onnx\rvm\`, `models\onnx\david\`, `models\onnx\depthart\` and `models\onnx\depth-anything-v3\`, or run `fetch_models.cmd` again.
+- Keep the old folder's `models\tts\`, `models\onnx\yolo26\`, `models\onnx\rvm\`, `models\onnx\david\`, `models\onnx\depthart\` and `models\onnx\depth-anything-v3\`, or let the toxes download them again.
 - Replace the `.tox` files in your projects too: each tox expects the plugins of its own version (its **About** page shows which).
 
 Install the plugins in **one** place per machine. That's either `Documents\Derivative\Plugins\`, or a `Plugins` folder next to a show's `.toe` (handy for a portable show machine), but not both: TouchDesigner would load two copies of the same operators.
@@ -60,7 +60,7 @@ Install the plugins in **one** place per machine. That's either `Documents\Deriv
 | <img src="docs/images/models/MediaPipeFace.jpg" width="200"> | **MediaPipe Face Landmarks** | A detailed 478-point face mesh, plus optional expression scores (smile, jaw open, blink, ...). |
 | <img src="docs/images/models/MediaPipeFaceDetector.jpg" width="200"> | **MediaPipe Face Detector** | Fast boxes around faces with 6 reference points. Use it when you need where faces are, not their shape. |
 | <img src="docs/images/models/MediaPipeHolistic.jpg" width="200"> | **MediaPipe Holistic** | Body, both hands and the face of one person from a single model. |
-| <img src="docs/images/models/MediaPipeHolisticGPU.jpg" width="200"> | **MediaPipe Holistic GPU** | The same models on the GPU through ONNX, in the background: a fraction of the CPU version's cost to TouchDesigner, one frame behind instead of two or more, several people, same output. Needs YOLO26 (`fetch_models.cmd`) to find people. |
+| <img src="docs/images/models/MediaPipeHolisticGPU.jpg" width="200"> | **MediaPipe Holistic GPU** | The same models on the GPU through ONNX, in the background: a fraction of the CPU version's cost to TouchDesigner, one frame behind instead of two or more, several people, same output. Needs YOLO26 to find people: tick **Accept License** on its **Download** page. |
 | <img src="docs/images/models/MediaPipeSegment.jpg" width="200"> | **MediaPipe Segmentation** | A mask separating people from the background, like a green screen without the green. |
 | <img src="docs/images/models/Yolo26Detect.jpg" width="200"> | **YOLO26 Object Detection** | Boxes around 80 kinds of everyday objects (people, cars, dogs, cups, ...), each labelled. |
 | <img src="docs/images/models/Yolo26Seg.jpg" width="200"> | **YOLO26 Segmentation** | Object detection plus a mask of each object's exact shape; optionally each tracked person or object in their own color, even where they overlap. |
@@ -68,12 +68,12 @@ Install the plugins in **one** place per machine. That's either `Documents\Deriv
 | <img src="docs/images/models/MoveNet.jpg" width="200"> | **MoveNet MultiPose** | Fast 17-point skeletons for up to 6 people, on the GPU. |
 | <img src="docs/images/models/YuNet.jpg" width="200"> | **YuNet Face Detection** | Very fast face boxes with eye, nose and mouth points, plus which way each head is turned. |
 | <img src="docs/images/models/DepthAnything.jpg" width="200"> | **Depth Anything V2** | Estimates how far away everything in the frame is, from a single camera (near is bright). |
-| <img src="docs/images/models/DepthAnything3.jpg" width="200"> | **Depth Anything 3** | The newer Depth Anything: crisper edges and more believable structure, a bit heavier. Downloaded by `fetch_models.cmd` (413 MB). |
-| <img src="docs/images/models/DepthART.jpg" width="200"> | **DepthART Fast Depth** | A lighter relative-depth model (near is bright): quicker than Depth Anything V2, a little less accurate. Downloaded by `fetch_models.cmd` (non-commercial weights). |
+| <img src="docs/images/models/DepthAnything3.jpg" width="200"> | **Depth Anything 3** | The newer Depth Anything: crisper edges and more believable structure, a bit heavier. Downloads itself (413 MB). |
+| <img src="docs/images/models/DepthART.jpg" width="200"> | **DepthART Fast Depth** | A lighter relative-depth model (near is bright): quicker than Depth Anything V2, a little less accurate. Downloads itself once you accept its non-commercial license. |
 | <img src="docs/images/models/MODNet.jpg" width="200"> | **MODNet Portrait Matting** | Cuts a person out of the frame as an alpha matte, hair detail included. |
 | <img src="docs/images/models/NeuFlowV2.jpg" width="200"> | **NeuFlow v2 Optical Flow** | How every pixel moved since the last frame, on the GPU, in the same format as TouchDesigner's Optical Flow TOP: for displacing images, steering particles or measuring motion. |
-| <img src="docs/images/models/RVM.jpg" width="200"> | **Robust Video Matting** | Cuts a person out of live video as an alpha matte, steadier than a per-frame matte when the subject moves fast. Downloaded by `fetch_models.cmd` (GPL-3.0). |
-| <img src="docs/images/models/DAViDNormals.jpg" width="200"> | **DAViD Normals / Matte** | A person's surface normals (for relighting) or a soft matte, from Microsoft's human-specific models. **DAViD Depth + Normals + Matte** gives depth, normals and matte from one larger model. Downloaded by `fetch_models.cmd` (2.3 GB). |
+| <img src="docs/images/models/RVM.jpg" width="200"> | **Robust Video Matting** | Cuts a person out of live video as an alpha matte, steadier than a per-frame matte when the subject moves fast. Downloads itself once you accept its license (GPL-3.0). |
+| <img src="docs/images/models/DAViDNormals.jpg" width="200"> | **DAViD Normals / Matte** | A person's surface normals (for relighting) or a soft matte, from Microsoft's human-specific models. **DAViD Depth + Normals + Matte** gives depth, normals and matte from one larger model. Downloads itself when you pulse **Download Model** (2.3 GB). |
 | <img src="docs/images/models/PaddleOCR.jpg" width="200"> | **PaddleOCR Text Reader** | Finds lines of text in the frame (signs, labels, a held-up card), even rotated, and reads them: one row per line with the text and its box. English by default; other languages by swapping the recognizer. |
 | <img src="docs/images/models/HSEmotion.jpg" width="200"> | **HSEmotion** | Finds faces and scores each one for 7 emotions (happiness, surprise, anger, ...). |
 
@@ -96,10 +96,7 @@ Components build on the models' outputs; they have no model inside (`tox/compone
 | **Mixamo Puppet** | video + a tracks DAT (Holistic or Pose) | Poses a Mixamo character and draws it over the video or on its own. You supply the character (FBX); see the [manual](docs/MANUAL.md#puppets). |
 | **Hands Geometry** | MediaPipe Hands' joints DAT | Draws tracked hands as 3D spheres and cylinders (a POP plus a render). Needs TouchDesigner 2025 or later. |
 | **Relight** | DAViD Depth + Normals + Matte's TOPs, optionally MediaPipe Hands' tracks DAT | Relights a person with two colored point lights or spotlights that can follow their hands (PBR or simple shading). See [docs/MODELS.md](docs/MODELS.md#relight-componentsrelighttox). |
-| **Latency Loop** | the camera that sees a projector | Measures projector-to-camera latency by flashing the output and timing the camera's reaction. See [docs/MODELS.md](docs/MODELS.md#latency-loop-componentslatencylooptox). |
-| **Lead Check** | any tracker's joints DAT | Predicts a joint ahead by a lead in milliseconds and draws it next to the raw position, to tune the lead that hides latency. See [docs/MODELS.md](docs/MODELS.md#lead-check-componentsleadchecktox). |
-| **Projector Map** | a camera, a matte (RVM, MODNet...), optional content | Calibrates camera to projector with projected dots and draws content onto a person's silhouette. See [docs/MODELS.md](docs/MODELS.md#projector-map-componentsprojectormaptox). |
-| **Capsule Matte** | MediaPipe Holistic GPU's (or Pose's) joints DAT | Draws a person as capsules between the joints, as a steady matte for Projector Map. See [docs/MODELS.md](docs/MODELS.md#capsule-matte-componentscapsulemattetox). |
+| **Person Split** | YOLO26 Segmentation's Instances matte and tracks | A cutout and a matte per person (texture arrays), one picked person, a Kinect-style body index and a slots CHOP for instancing. See [docs/MODELS.md](docs/MODELS.md#person-split-componentspersonsplittox). |
 
 ## Demos
 
@@ -144,7 +141,7 @@ frame rate meanwhile); after that it loads in seconds.
 - **No sound from text to speech**: **Play Audio** (Output page) uses the default audio device; to
   pick a device, turn it off and wire CHOP 1 into your own Audio Device Out.
 - **"Model not found ... Looked for models/... in the project folder and in ..."**: the model isn't
-  in the installed `models\` folder. For YOLO26 or text to speech, run `fetch_models.cmd`.
+  in the installed `models\` folder. The tox's **Download** page fetches it (or run `fetch_models.cmd`).
 - **ONNX models run on CUDA with a TensorRT warning**: the engine is still building (the
   `trt_building` channel is 1), or an NVIDIA Background TOP loaded its own TensorRT first in this
   session; see [cpp/OnnxTOP/README.md](cpp/OnnxTOP/README.md).
@@ -191,8 +188,8 @@ powershell -ExecutionPolicy Bypass -File scripts\plugins.ps1 install   # copy th
 powershell -ExecutionPolicy Bypass -File scripts\plugins.ps1 status    # show which binaries are installed, set aside and built locally
 ```
 
-Only the compiled files move. The installed `models\` folder stays where it is; `fetch_models.ps1`
-manages it. `dev` puts the installed binaries in `Documents\Derivative\td-native-inference.disabled\`.
+Only the compiled files move. The installed `models\` folder stays where it is; the toxes (or
+`fetch_models.ps1`) fill it. `dev` puts the installed binaries in `Documents\Derivative\td-native-inference.disabled\`.
 After `install`, TouchDesigner asks you to allow the new DLLs on its next launch. Run `dev` again
 before reopening the dev project.
 

@@ -11,11 +11,11 @@ One zip, `td-native-inference-vX.Y.Z.zip`, with a single top folder:
 ```
 td-native-inference-vX.Y.Z/
   td-native-inference/      <- users copy this into Documents/Derivative/Plugins/
-    OnnxTOP.dll  onnxtop_tool.exe  MediaPipeTOP.dll  MediaPipeCHOP.dll  TrackerDAT.dll  PuppetCHOP.dll  libmediapipe.dll
-    fetch_models.cmd        (double-click: runs fetch_models.ps1, which downloads YOLO26, RVM, Kokoro and DAViD)
-    models/mediapipe/...  models/asr/...  models/tts/...  models/onnx/...
-  tox/                      the model toxes; components/ (MixamoPuppet, HandsGeometry, Relight) and
-                            demos/ (VisionDemo, AudioDemo)
+    OnnxTOP.dll  onnxtop_tool.exe  MediaPipeTOP.dll  MediaPipeCHOP.dll  TrackerDAT.dll  PuppetCHOP.dll  libmediapipe.dll  modelfetch.exe
+    fetch_models.cmd        (optional: downloads every model ahead of time; the toxes download their own)
+    models/manifest.json  models/mediapipe/...  models/asr/...  models/onnx/...
+  tox/                      the model toxes; components/ (MixamoPuppet, HandsGeometry, Relight, PersonSplit)
+                            and demos/ (VisionDemo, AudioDemo, PersonSplitDemo)
   README.md  docs/MODELS.md  docs/MANUAL.md  LICENSE  NOTICE  CHANGELOG.md  VERSION  release.json
 ```
 

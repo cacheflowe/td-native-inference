@@ -36,8 +36,6 @@ class ModelManifest(unittest.TestCase):
 			for wrapper in model['wrappers']:
 				spec = ROOT / 'wrappers' / f'{wrapper}.json'
 				self.assertTrue(spec.exists(), f'{model["id"]}: no wrapper {wrapper}')
-				if 'input' in json.loads(spec.read_text(encoding='utf-8')):
-					continue	# audio wrappers (Kokoro): the plugin's own default path, no download page yet (TODO-model-downloads.md)
 				files = preset_files(model, wrapper)
 				self.assertTrue(files, f'{wrapper}: its preset points at none of {model["id"]}\'s files')
 
