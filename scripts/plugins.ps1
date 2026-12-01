@@ -6,25 +6,33 @@
 #            so the dev project loads its own plugins\ build.
 #   install  Copy the local plugins\ build into the install folder, for use in every project.
 #   status   Show which binaries are where.
+#   release  Test a release zip the way users install it: move the whole install folder (binaries AND models) aside
+#            to ..\Derivative\td-native-inference.release-test-aside\, then extract the zip's td-native-inference
+#            folder into Plugins\ and its tox\ folder into build\release-test\. -Zip picks the zip (default: the
+#            newest build\td-native-inference-v*.zip). Models start empty, so the downloads run for real.
+#   restore  Undo release: delete the test install (and the models it downloaded) and move the aside folder back.
 #
 # Only the compiled files move. The install's models\ folder belongs to fetch_models.ps1 and the
 # release zip, and stays put. TouchDesigner must be closed (it locks loaded DLLs).
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\plugins.ps1 dev|install|status
+#   powershell -ExecutionPolicy Bypass -File scripts\plugins.ps1 dev|install|status|release|restore [-Zip <path>]
 param(
 	[Parameter(Mandatory = $true)]
-	[ValidateSet('dev', 'install', 'status')]
-	[string] $Mode
+	[ValidateSet('dev', 'install', 'status', 'release', 'restore')]
+	[string] $Mode,
+	[string] $Zip
 )
 $ErrorActionPreference = 'Stop'
 
 # Same binaries as the release zip (scripts/release.py).
-$binaries = @('OnnxTOP.dll', 'onnxtop_tool.exe', 'MediaPipeTOP.dll', 'MediaPipeCHOP.dll', 'TrackerDAT.dll', 'PuppetCHOP.dll', 'libmediapipe.dll')
+$binaries = @('OnnxTOP.dll', 'onnxtop_tool.exe', 'MediaPipeTOP.dll', 'MediaPipeCHOP.dll', 'TrackerDAT.dll', 'PuppetCHOP.dll', 'libmediapipe.dll', 'modelfetch.exe')
 
 $build = Join-Path (Split-Path $PSScriptRoot -Parent) 'plugins'
 $derivative = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Derivative'
 $install = Join-Path $derivative 'Plugins\td-native-inference'
 $stash = Join-Path $derivative 'td-native-inference.disabled'
+$aside = Join-Path $derivative 'td-native-inference.release-test-aside'
+$repo = Split-Path $PSScriptRoot -Parent
 
 function Show-Folder([string] $label, [string] $dir) {
 	$present = @($binaries | Where-Object { Test-Path (Join-Path $dir $_) })
@@ -77,5 +85,30 @@ switch ($Mode) {
 		}
 		Write-Host "[plugins] Installed the local build into $install."
 		Write-Host '[plugins] TD will ask to allow the new DLLs on first launch. Open the dev .toe and it loads two copies again: run "dev" first.'
+	}
+	'release' {
+		Assert-TdClosed
+		if (Test-Path $aside) { throw "$aside already exists: a release test is in progress (run restore first)." }
+		if (-not $Zip) {
+			$Zip = (Get-ChildItem (Join-Path $repo 'build\td-native-inference-v*.zip') | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+		}
+		if (-not $Zip -or -not (Test-Path $Zip)) { throw 'No release zip: run scripts/release.py package, or pass -Zip.' }
+		$scratch = Join-Path $repo 'build\release-test'
+		Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $scratch
+		Expand-Archive -Path $Zip -DestinationPath $scratch
+		$top = Get-ChildItem $scratch -Directory | Select-Object -First 1
+		if (Test-Path $install) { Move-Item $install $aside } else { New-Item -ItemType Directory $aside | Out-Null }	# restore's marker
+		Move-Item (Join-Path $top.FullName 'td-native-inference') $install
+		Write-Host "[plugins] Moved your install to $aside."
+		Write-Host "[plugins] Installed $(Split-Path $Zip -Leaf) into $install (no downloaded models)."
+		Write-Host "[plugins] Its toxes: $(Join-Path $top.FullName 'tox'). Test in a new project outside the repo; run restore when done."
+	}
+	'restore' {
+		Assert-TdClosed
+		if (-not (Test-Path $aside)) { throw "Nothing to restore: $aside doesn't exist." }
+		if (Test-Path $install) { Remove-Item -Recurse -Force $install }
+		if (Get-ChildItem $aside -Force) { Move-Item $aside $install } else { Remove-Item $aside }	# empty: there was no install
+		Write-Host "[plugins] Restored your install to $install (the test install and its downloads are gone)."
+		Write-Host '[plugins] Back to C++ work: run "dev" so the dev project loads its own plugins\ build.'
 	}
 }
