@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.7.0 (2026-12-01)
+
 - **Models download themselves.** A tox whose model isn't in the zip (YOLO26, Robust Video Matting,
   DAViD, DepthART, Depth Anything 3, the Kokoro voice) fetches it the first time it's on, into the
   installed `models\` folder: a blue **DOWNLOADING MODEL** card with a progress bar on the node, an
