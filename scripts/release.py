@@ -28,6 +28,8 @@ BINARY_FILES = {
 VERSIONED_PLUGINS = {'plugins/OnnxTOP.dll', 'plugins/MediaPipeTOP.dll', 'plugins/MediaPipeCHOP.dll', 'plugins/TrackerDAT.dll',
 	'plugins/PuppetCHOP.dll'}
 MODEL_SUFFIXES = ('.onnx', '.task', '.tflite', '.litertlm')
+# Small tracked files beside the models: the README, the download manifest, OCR dictionaries.
+MODEL_DATA_SUFFIXES = ('.md', '.json', '.txt')
 # Licenses that don't allow bundling in this Apache-2.0 package (fetch_models.ps1 gets them).
 BLOCKED_MODELS = ('yolo', 'rvm')
 
@@ -101,7 +103,7 @@ def manifest_files(root):
 		model = source.startswith('models/') and suffix in MODEL_SUFFIXES
 		if (source.startswith(('media/', 'build/', 'cache/'))
 			or any(part in ('trt_cache', '__pycache__', '.git') for part in path.parts)
-			or (source.startswith('models/') and source != 'models/README.md' and not model)
+			or (source.startswith('models/') and not model and suffix not in MODEL_DATA_SUFFIXES)
 			or (model and any(blocked in source.lower() for blocked in BLOCKED_MODELS))
 			or (suffix in MODEL_SUFFIXES and not model)
 			or (suffix in ('.dll', '.exe') and source not in BINARY_FILES)
