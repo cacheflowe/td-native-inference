@@ -21,6 +21,7 @@ VERSION_PATTERN = r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
 BINARY_FILES = {
 	'plugins/OnnxTOP.dll', 'plugins/onnxtop_tool.exe',
 	'plugins/MediaPipeTOP.dll', 'plugins/libmediapipe.dll', 'plugins/MediaPipeCHOP.dll', 'plugins/TrackerDAT.dll', 'plugins/PuppetCHOP.dll',
+	'plugins/modelfetch.exe',
 }
 # Our plugins compile in "td-native-inference <VERSION>" (CMake reads VERSION); packaging refuses
 # a plugin built for another version.
