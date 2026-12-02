@@ -83,9 +83,34 @@ def destination(exe):
 	return exe.parent / 'models'
 
 
+def license_gate(entry):
+	"""The accept entry when it carries license terms (the tox asks for Accept License). Without terms it is only
+	fetch_models.ps1's "are you sure?" before a large download, and the tox downloads by itself."""
+	accept = entry.get('accept')
+	return accept if accept and accept.get('terms') else None
+
+
+def needed_files():
+	"""The files the plugin's model parameters point at now (Speech to Text embeds Moonshine and Whisper and needs the
+	one Transcriber Model names). All of them if the plugin can't be read; none if it points somewhere else."""
+	files = _entry()['files']
+	plugin = parent().op('inference')
+	if plugin is None:
+		return files
+	values = set()
+	for parameter in plugin.pars():
+		try:
+			value = parameter.eval()
+		except Exception:
+			continue
+		if isinstance(value, str) and value.replace('\\', '/').startswith('models/'):
+			values.add(value.replace('\\', '/'))
+	return [f for f in files if any(('models/' + f['path']) == v or ('models/' + f['path']).startswith(v + '_') for v in values)]
+
+
 def missing_files():
 	roots = model_roots()
-	return [f for f in _entry()['files'] if not any((root / f['path']).exists() for root in roots)]
+	return [f for f in needed_files() if not any((root / f['path']).exists() for root in roots)]
 
 
 def status_path():
@@ -156,7 +181,7 @@ def check(start=True):
 		if running:
 			poll()
 			return 'downloading'
-		accept = entry.get('accept')
+		accept = license_gate(entry)
 		if accept and not comp.par.Acceptlicense.eval():
 			_show(VIEW_ACTION, f'{name}: {_mb(size)} to download. Tick Accept License ({entry.get("license", "")}) on the Download page.',
 				0.0, ready=False)
@@ -170,7 +195,7 @@ def check(start=True):
 		if not accept and entry.get('auto', True) and not comp.par.Autodownload.eval():
 			_show(VIEW_ACTION, f'{name}: {_mb(size)} to download. Pulse Download Model on the Download page.', 0.0, ready=False)
 			return 'auto_off'
-		begin(bool(accept))
+		begin(bool(entry.get('accept')), missing)	# the tox's own gate is passed (or there is none): accept for modelfetch
 		return 'started'
 	except Exception as error:
 		_show(VIEW_ERROR, f'Model check failed: {error}', 0.0, ready=False)
@@ -202,13 +227,14 @@ def _alive(pid):
 		return False
 
 
-def begin(accept):
-	"""Start modelfetch.exe for this wrapper's files and begin polling."""
+def begin(accept, files=None):
+	"""Start modelfetch.exe for this wrapper's missing files (or all its files) and begin polling."""
 	comp = parent()
 	exe = find_exe()
 	manifest = Path(tempfile.gettempdir()) / 'td-native-inference' / (_entry()['id'] + '.manifest.json')
 	manifest.parent.mkdir(parents=True, exist_ok=True)
-	manifest.write_text(comp.op('model_manifest').text, encoding='utf-8')
+	entry = dict(_entry(), files=files or _entry()['files'])
+	manifest.write_text(json.dumps({'models': [entry]}, indent=1), encoding='utf-8')
 	status_path().unlink(missing_ok=True)
 	args = [str(exe), '--models', str(destination(exe)), '--model', _entry()['id'], '--manifest', str(manifest),
 		'--status', str(status_path())]
@@ -287,5 +313,5 @@ def on_pulse(par):
 
 
 def on_value(par):
-	if par.name in ('Acceptlicense', 'Autodownload'):
-		check()
+	# Acceptlicense, Autodownload, or a model file parameter (Transcriber Model): what's needed may have changed.
+	check()

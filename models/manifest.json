@@ -1,5 +1,5 @@
 {
-	"about": "Models that are not in the release zip (or are, but a source checkout downloads). Read by scripts/fetch_models.ps1 (and the per-wrapper downloader, docs/TODO-model-downloads.md). Every file is pinned and checked by SHA-256. bundled: the release zip already has it. accept: the user must agree to the license first. auto: the wrapper downloads it by itself (permissive license, modest size); otherwise the user ticks Accept License or pulses Download Model.",
+	"about": "Models that are not in the release zip (or are, but a source checkout downloads). Read by scripts/fetch_models.ps1 and by each wrapper tox (its slice, docs/MODEL-DOWNLOADS.md). Every file is pinned and checked by SHA-256. bundled: the release zip already has it. accept with terms: the license needs agreeing to first (the tox shows Accept License, the script asks); accept without terms: only the script asks first (a large download). auto: the wrapper downloads it by itself; otherwise the user pulses Download Model.",
 	"models": [
 		{
 			"id": "yolo26",
@@ -92,7 +92,7 @@
 			],
 			"license": "MIT",
 			"bundled": false,
-			"auto": false,
+			"auto": true,
 			"accept": {
 				"switch": "AcceptDavid",
 				"prompt": "Download the DAViD models? [y/N]"
@@ -175,7 +175,7 @@
 				"NeuFlowV2"
 			],
 			"license": "Apache-2.0",
-			"bundled": true,
+			"bundled": false,
 			"auto": true,
 			"skip_switch": "SkipNeuFlow",
 			"files": [
@@ -215,6 +215,107 @@
 					"size": 1416,
 					"url": "https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/english/dict.txt",
 					"sha256": "e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6"
+				}
+			]
+		},
+		{
+			"id": "depth-anything-v2",
+			"name": "Depth Anything V2 Small (fabio-sim ONNX export)",
+			"wrappers": [
+				"DepthAnything"
+			],
+			"license": "Apache-2.0",
+			"bundled": false,
+			"auto": true,
+			"skip_switch": "SkipDepthAnything",
+			"files": [
+				{
+					"path": "onnx/depth-anything/depth_anything_v2_vits_dynamic.onnx",
+					"size": 99092268,
+					"url": "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vits_dynamic.onnx",
+					"sha256": "46c4e8eeda3a27f34701831b6a2ec7753d7b38779b215acb5633424703deed8f"
+				}
+			]
+		},
+		{
+			"id": "depthclean",
+			"name": "Any2Full ViT-S (Depth Clean, converted by this project)",
+			"wrappers": [
+				"DepthClean"
+			],
+			"license": "Apache-2.0",
+			"bundled": false,
+			"auto": true,
+			"skip_switch": "SkipDepthClean",
+			"files": [
+				{
+					"path": "onnx/depthclean/any2full_vits_518x924.onnx",
+					"size": 136169204,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/any2full_vits_518x924.onnx",
+					"sha256": "cb9d9064c8248414d1c35ece446967d74f01d46b439846f18a33d3dd7057a81b"
+				}
+			]
+		},
+		{
+			"id": "hsemotion",
+			"name": "HSEmotion enet_b2_7 (EmotiEffLib)",
+			"wrappers": [
+				"HSEmotion"
+			],
+			"license": "Apache-2.0",
+			"bundled": false,
+			"auto": true,
+			"skip_switch": "SkipHsEmotion",
+			"files": [
+				{
+					"path": "onnx/hsemotion/emotion.onnx",
+					"size": 30774088,
+					"url": "https://raw.githubusercontent.com/sb-ai-lab/EmotiEffLib/af833487321c3efdcb1768a91a6c656a1986fdf6/models/affectnet_emotions/onnx/enet_b2_7.onnx",
+					"sha256": "7863032d8c0c0bc259aa0dd7b8ebf6b607af454e7a0ea82be2b37767914ecd0f"
+				}
+			]
+		},
+		{
+			"id": "modnet",
+			"name": "MODNet portrait matting (Xenova ONNX export)",
+			"wrappers": [
+				"MODNet"
+			],
+			"license": "Apache-2.0",
+			"bundled": false,
+			"auto": true,
+			"skip_switch": "SkipModnet",
+			"files": [
+				{
+					"path": "onnx/modnet/modnet.onnx",
+					"size": 25888640,
+					"url": "https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx",
+					"sha256": "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9"
+				}
+			]
+		},
+		{
+			"id": "speech-to-text",
+			"name": "Moonshine Tiny / Whisper Tiny speech to text (LiteRT)",
+			"wrappers": [
+				"MediaPipeSpeechToText"
+			],
+			"license": "MIT",
+			"bundled": false,
+			"auto": true,
+			"skip_switch": "SkipSpeechToText",
+			"files": [
+				{
+					"path": "asr/moonshine_tiny_5s_i8.litertlm",
+					"size": 29676624,
+					"url": "https://huggingface.co/litert-community/moonshine-tiny/resolve/152d4b5527c532b79cf264a6cf414b7a07978c0b/moonshine_tiny_5s_i8.litertlm",
+					"sha256": "9876ebf427f9b46cf986d0e5f2cef9647249c54453082722b59f70411d15c4d1"
+				},
+				{
+					"path": "asr/whisper_tiny_30s_i8.litertlm",
+					"size": 41804416,
+					"url": "https://huggingface.co/litert-community/whisper-tiny/resolve/9d0bc311c487b282cd37dc846a0a75624e0bcd74/whisper_tiny_30s_i8.litertlm",
+					"sha256": "92f194600d98e1d94b1ff6f636d109c0f4ac66f3f6a1803f7a665e93daf78012"
 				}
 			]
 		}

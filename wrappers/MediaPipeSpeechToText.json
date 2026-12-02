@@ -6,8 +6,12 @@
 	"kind": "transcript",
 	"preset": {
 		"Task": "transcribe",
-		"Autoflush": true
+		"Autoflush": true,
+		"Transcribermodel": "models/asr/moonshine_tiny_5s_i8.litertlm"
 	},
+	"download_files": [
+		"models/asr/whisper_tiny_30s_i8.litertlm"
+	],
 	"model": [
 		"Transcribermodel",
 		"Interim",

@@ -26,6 +26,8 @@ The spec decides what differs:
 	                 Flow TOP's format, TOP 3 the flow scaled for viewing (_build_flow)
 	model, tracking  the native / tracker parameters the user sees, in order; menus narrows menus
 	detector, classes  classifier only: the nested detector spec and the score column settings
+	download_files   model files a parameter can be switched to, beyond the preset's (embedded in the
+	                 download slice; only the ones the parameters point at download)
 	input            'audio' builds an audio wrapper instead (_build_audio): audio CHOP in, the
 	                 MediaPipe audio CHOP, kind transcript (DATs + closed-caption TOP)
 	depth_input      image only: a second TOP input (`input2`, a depth image aligned to the RGB, 0 =
@@ -851,11 +853,12 @@ MODEL_MANIFEST = 'models/manifest.json'
 def _model_entry(spec):
 	"""This wrapper's slice of models/manifest.json: the model entry that lists the wrapper, with only the files
 	its preset points at (plus an ONNX external-data file named <model>_data). None when nothing it needs can be
-	downloaded (the models in the release zip, MediaPipe's)."""
+	downloaded (the models in the release zip, MediaPipe's). The spec's `download_files` adds files a model parameter
+	can be switched to (Speech to Text's Whisper); the tox downloads only the ones its parameters point at."""
 	manifest = root() / MODEL_MANIFEST
 	if not manifest.exists():
 		return None
-	refs = [value.replace('\\', '/') for value in spec.get('preset', {}).values()
+	refs = [value.replace('\\', '/') for value in [*spec.get('preset', {}).values(), *spec.get('download_files', ())]
 		if isinstance(value, str) and value.replace('\\', '/').startswith('models/')]
 	for model in json.loads(manifest.read_text(encoding='utf-8'))['models']:
 		if spec['name'] not in model['wrappers']:
@@ -890,11 +893,13 @@ def _build_download(comp, spec, plugin):
 		manifest.text = json.dumps({'models': [entry]}, indent=1)
 		_synced_dat(comp, 'model_download', 'python/model_download.py')
 	page = comp.appendCustomPage('Download')
-	accept = entry.get('accept')
+	# A license to agree to (terms) gates the download; an accept entry without terms is only fetch_models.ps1's prompt
+	# before a large download (model_download.license_gate, the same rule).
+	accept = entry.get('accept') if (entry.get('accept') or {}).get('terms') else None
 	if accept:
 		toggle = page.appendToggle('Acceptlicense', label='Accept License')[0]
 		toggle.default = False
-		toggle.help = (accept.get('terms') or entry['license']) + '\nTicking this starts the download.'
+		toggle.help = accept['terms'] + '\nTicking this starts the download.'
 	elif entry.get('auto', True):
 		toggle = page.appendToggle('Autodownload', label='Auto Download')[0]
 		toggle.val = toggle.default = True
@@ -917,7 +922,11 @@ def _build_download(comp, spec, plugin):
 
 	execute = comp.create('parameterexecuteDAT', 'download_exec')
 	execute.par.op = '..'
-	execute.par.pars = ' '.join(n for n in ('Acceptlicense', 'Autodownload', 'Downloadmodel', 'Canceldownload') if hasattr(comp.par, n))
+	watched = [n for n in ('Acceptlicense', 'Autodownload', 'Downloadmodel', 'Canceldownload') if hasattr(comp.par, n)]
+	if nested is None:	# a model file parameter on the wrapper (Transcriber Model): switching it may need another file
+		watched += [n for n in spec.get('model', ()) if hasattr(comp.par, n) and hasattr(plugin.par, n)
+			and isinstance(plugin.par[n].eval(), str) and plugin.par[n].eval().replace('\\', '/').startswith('models/')]
+	execute.par.pars = ' '.join(watched)
 	execute.par.valuechange = True
 	execute.par.onpulse = True
 	if nested is not None:

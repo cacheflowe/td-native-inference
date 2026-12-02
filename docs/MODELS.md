@@ -411,7 +411,7 @@ Microsoft's human-specific models, trained on synthetic people. TOP 1 at the inp
 - **Matte:** a soft alpha matte with hair detail.
 
 About 10 ms each (RTX 4090 Laptop GPU, TensorRT). The background is meaningless in the normals: mask
-them with a matte. MIT, but 2.3 GB for the DAViD set, so it isn't in the zip: pulse **Download Model** on the Download page.
+them with a matte. MIT; too big for the zip, so each tox downloads its own model (449 MB, or 1.4 GB for Depth + Normals + Matte) the first time it runs.
 
 ### DAViD Depth + Normals + Matte (`DAViDHuman.tox`)
 All three from one larger model (ViT-L) in one inference, about 21 ms. TOP 1 is the person's relative

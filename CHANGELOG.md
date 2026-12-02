@@ -4,16 +4,18 @@
 
 ## v0.7.0 (2026-12-01)
 
-- **Models download themselves.** A tox whose model isn't in the zip (YOLO26, Robust Video Matting,
-  DAViD, DepthART, Depth Anything 3, the Kokoro voice) fetches it the first time it's on, into the
-  installed `models\` folder: a blue **DOWNLOADING MODEL** card with a progress bar on the node, an
-  orange **MODEL NEEDED** card when it waits for you, and the model turns on when the file is there.
-  Permissive models start on their own; YOLO26, RVM and DepthART wait for **Accept License** (AGPL /
-  GPL / non-commercial) and DAViD (2.3 GB) for **Download Model**, on the tox's new **Download** page.
-  The work is done by `modelfetch.exe` (new, next to the DLLs) in its own process, so TouchDesigner
-  never waits: resumable, SHA-256 checked, pinned to the revisions in `models/manifest.json`.
-  Holistic GPU shows its person detector's YOLO26 download on its own node. `fetch_models.cmd`
-  still downloads everything ahead of time, from the same manifest. See `docs/MODEL-DOWNLOADS.md`.
+- **Models download themselves, and the zip is a third of the size.** Every model over about 20 MB
+  now comes down when its tox first runs instead of shipping in the zip (about 140 MB instead of 467
+  MB): YOLO26, Robust Video Matting, DepthART, Depth Anything V2 and 3, Depth Clean, DAViD, MODNet,
+  HSEmotion, NeuFlow v2, Speech to Text (Moonshine; Whisper only if you choose it) and the Kokoro
+  voice, into the installed `models\` folder. The node shows a blue **DOWNLOADING MODEL** card with a
+  progress bar, or an orange **MODEL NEEDED** card when it waits for you, and the model starts when
+  the file is there. Permissive models start on their own; YOLO26, RVM and DepthART wait for **Accept
+  License** (AGPL / GPL / non-commercial) on the tox's new **Download** page. The work is done by
+  `modelfetch.exe` (new, next to the DLLs) in its own process, so TouchDesigner never waits:
+  resumable, SHA-256 checked, pinned to the revisions in `models/manifest.json`. Holistic GPU shows
+  its person detector's YOLO26 download on its own node. `fetch_models.cmd` downloads everything
+  ahead of time for an offline machine, from the same manifest. See `docs/MODEL-DOWNLOADS.md`.
 - **Toxes start on when you drop them in, and nothing loads when a project opens.** A tox dragged
   (or pasted) into a network switches itself on; one whose model is still downloading turns on when
   the download finishes. When a project opens, each model starts as its new **Active On Start** says
@@ -51,7 +53,7 @@
 - **Depth Clean** (`DepthClean.tox`): fills the holes, IR shadows and noise in a depth camera's own
   depth map using its RGB. Two inputs (RGB, then depth aligned to the color; any camera, any depth
   units, 0 = no reading); TOP 1 is the cleaned depth at the RGB's resolution in the depth's units.
-  Any2Full ViT-S (Apache-2.0, 136 MB, in the zip), about 8 ms with TensorRT. The wrapper builder
+  Any2Full ViT-S (Apache-2.0, 136 MB, downloads itself), about 8 ms with TensorRT. The wrapper builder
   gained a `depth_input` spec key: a second input and a stacking network that feeds one image to
   the OnnxTOP, and a `depth_smooth` key: Temporal Smoothing and Motion Threshold (a per-pixel,
   motion-aware feedback blend) that cut the depth's frame-to-frame jitter by about two thirds.

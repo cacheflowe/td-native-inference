@@ -260,11 +260,13 @@ the switches and the status; `docs/MODEL-DOWNLOADS.md` explains it):
 - **YOLO26** (Detect, Seg, Pose, and the person detector inside Holistic GPU) is AGPL-3.0,
   **Robust Video Matting** is GPL-3.0 and **DepthART**'s weights are non-commercial (trained on
   CC BY-NC output). None is in the zip; each waits for **Accept License** on its Download page.
-- **Text to Speech** (the Kokoro voice, about 280 MB) and **Depth Anything 3** (413 MB, Apache-2.0)
-  start downloading on their own. **DAViD** (2.3 GB) waits for **Download Model**.
+- Every other model over about 20 MB downloads on its own the first time its tox runs: Depth Anything
+  V2 and 3, Depth Clean, DAViD, MODNet, HSEmotion, NeuFlow v2, Speech to Text (Moonshine, or Whisper
+  when you choose it) and Text to Speech (the Kokoro voice). The README lists the sizes.
 - `fetch_models.cmd` in the installed folder downloads them all ahead of time (an offline show
-  machine); it asks before each licensed one.
-- Everything else is bundled. Model licenses are in [NOTICE](../NOTICE).
+  machine); it asks before each licensed one and before DAViD's 2.3 GB.
+- The rest is in the zip: the MediaPipe models, Holistic GPU's landmark models, MoveNet, YuNet,
+  PaddleOCR and the sound classifier. Model licenses are in [NOTICE](../NOTICE).
 
 The Models page of each tox in [MODELS.md](MODELS.md#the-models) explains its own parameters and
 columns. Choosing between similar ones:

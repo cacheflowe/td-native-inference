@@ -133,14 +133,18 @@ machine without the VC++ redistributable.
    `python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" model.onnx`
 2. **Add it to `models/manifest.json`**: a new model entry, or a file on an existing one. Fields: `id`, `name`, `wrappers`
    (wrapper names), `license`, `bundled` (in the release zip), `auto` (starts by itself), `accept` (`switch`, `prompt`,
-   `terms` for AGPL, GPL or non-commercial models; the user must agree first), `skip_switch`, `files`. If you add a switch for
+   `terms` for AGPL, GPL or non-commercial models: the tox shows Accept License and the user must agree first; without
+   `terms` it is only `fetch_models.ps1`'s prompt before a large download, as for DAViD), `skip_switch`, `files`. If you add a switch for
    `fetch_models.ps1`, add the `param` there too.
 3. **Point the wrapper's spec at it**: the `preset` `Model` value (and any others, like OCR's recognizer and dictionary) must
-   be `models/<the manifest path>`.
+   be `models/<the manifest path>`. A file a parameter can be switched to (Speech to Text's Whisper) goes in the spec's
+   `download_files`: it is embedded too, and only the files the plugin's parameters point at download.
 4. `python -m unittest tests.test_model_manifest`: the manifest is well formed, every listed wrapper exists and finds its files,
    DAViD Normals gets one file, an ONNX data file travels with its model.
 5. **Regenerate the wrappers and the demos** (`scripts/build_wrappers.py` with `DEMO = True`), so the tox embeds the new list.
-6. If the model is in the release zip, add it to `release-manifest.json`; `models/README.md` lists sources and licenses.
+6. Only models under about 20 MB go in the release zip (`release-manifest.json`); the rest download. Files we convert
+   ourselves (Depth Clean's Any2Full) are attached to this repo's `models-v1` GitHub release and pinned there.
+   `models/README.md` lists sources and licenses.
 
 ## Testing
 

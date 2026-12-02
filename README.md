@@ -28,25 +28,34 @@ image, tables with stable track ids, and CHOP channels. More detail on each:
 2. Copy its `td-native-inference` folder into `Documents\Derivative\Plugins\` (create `Plugins` if
    it doesn't exist). Restart TouchDesigner, and click **Allow** when it asks to load
    `OnnxTOP.dll`, `MediaPipeTOP.dll`, `MediaPipeCHOP.dll`, `TrackerDAT.dll` and `PuppetCHOP.dll`.
-3. **Models that aren't in the zip download themselves.** A tox whose model is missing (YOLO26, Robust Video Matting, DAViD,
-   DepthART, Depth Anything 3, the Kokoro voice for text to speech) shows a blue **DOWNLOADING MODEL** card on its node, with a progress bar, and turns on when the
-   file is there. Permissive, modest models start on their own; YOLO26, RVM and DepthART need you to tick **Accept License** on
-   the tox's **Download** page (their licenses are AGPL / GPL / non-commercial), and DAViD (2.3 GB) waits for **Download Model**.
-   An orange **MODEL NEEDED** card says which. To fetch everything ahead of time instead (an offline show machine), in the installed
-   folder, double-click
-   `fetch_models.cmd`. It downloads, checksum-verified, into the folder's `models\`:
-   - **YOLO26** (about 90 MB). It's AGPL-3.0, so it isn't in the zip, and the script asks first.
-   - **Robust Video Matting** (about 15 MB). It's GPL-3.0, so it isn't in the zip, and the script asks first.
-   - **The Kokoro voice** for text to speech (about 280 MB).
-   - **DAViD** (about 2.3 GB, MIT). The script asks first.
-   - **DepthART** (about 24 MB). Its weights are non-commercial, so it isn't in the zip, and the script asks first.
-   - **Depth Anything 3** (about 413 MB, Apache-2.0). Its first TensorRT engine build takes 20 minutes or more.
+3. **Models over about 20 MB download themselves**, which keeps the zip small (the MediaPipe models, MoveNet, YuNet,
+   PaddleOCR and the sound classifier are in it). Drop a tox in and, if its model isn't installed yet, its node shows a
+   blue **DOWNLOADING MODEL** card with a progress bar, then the model starts on its own. Models under a restrictive
+   license wait for you: YOLO26 (AGPL-3.0, also Holistic GPU's person detector), Robust Video Matting (GPL-3.0) and
+   DepthART (non-commercial weights) show an orange **MODEL NEEDED** card until you tick **Accept License** on the
+   tox's **Download** page. Files go to the installed `models\` folder, pinned and checksum-verified:
+
+   | Downloads by itself | Size | | Needs Accept License | Size |
+   |---|---|---|---|---|
+   | Depth Anything V2 | 99 MB | | YOLO26 Detect / Seg / Pose | 36 MB each |
+   | Depth Anything 3 | 413 MB | | Robust Video Matting | 15 MB |
+   | Depth Clean | 136 MB | | DepthART | 24 MB |
+   | DAViD Normals / Matte | 449 MB each | | | |
+   | DAViD Depth + Normals + Matte | 1.4 GB | | | |
+   | MODNet | 26 MB | | | |
+   | HSEmotion | 31 MB | | | |
+   | NeuFlow v2 | 42 MB | | | |
+   | Speech to Text (Moonshine; Whisper when chosen) | 30 / 42 MB | | | |
+   | Text to Speech (the Kokoro voice) | 295 MB | | | |
+
+   For an offline machine, double-click `fetch_models.cmd` in the installed folder once: it downloads all of them
+   (asking before each licensed one and before DAViD's 2.3 GB).
 
 Keep the `tox` folder wherever you like, for example next to your projects.
 
 **Updating:**
 - Replace the installed `td-native-inference` folder with the new one, then restart TouchDesigner.
-- Keep the old folder's `models\tts\`, `models\onnx\yolo26\`, `models\onnx\rvm\`, `models\onnx\david\`, `models\onnx\depthart\` and `models\onnx\depth-anything-v3\`, or let the toxes download them again.
+- Keep the old folder's `models\` (the downloaded models), or let the toxes download them again.
 - Replace the `.tox` files in your projects too: each tox expects the plugins of its own version (its **About** page shows which).
 
 Install the plugins in **one** place per machine. That's either `Documents\Derivative\Plugins\`, or a `Plugins` folder next to a show's `.toe` (handy for a portable show machine), but not both: TouchDesigner would load two copies of the same operators.
@@ -73,7 +82,7 @@ Install the plugins in **one** place per machine. That's either `Documents\Deriv
 | <img src="docs/images/models/MODNet.jpg" width="200"> | **MODNet Portrait Matting** | Cuts a person out of the frame as an alpha matte, hair detail included. |
 | <img src="docs/images/models/NeuFlowV2.jpg" width="200"> | **NeuFlow v2 Optical Flow** | How every pixel moved since the last frame, on the GPU, in the same format as TouchDesigner's Optical Flow TOP: for displacing images, steering particles or measuring motion. |
 | <img src="docs/images/models/RVM.jpg" width="200"> | **Robust Video Matting** | Cuts a person out of live video as an alpha matte, steadier than a per-frame matte when the subject moves fast. Downloads itself once you accept its license (GPL-3.0). |
-| <img src="docs/images/models/DAViDNormals.jpg" width="200"> | **DAViD Normals / Matte** | A person's surface normals (for relighting) or a soft matte, from Microsoft's human-specific models. **DAViD Depth + Normals + Matte** gives depth, normals and matte from one larger model. Downloads itself when you pulse **Download Model** (2.3 GB). |
+| <img src="docs/images/models/DAViDNormals.jpg" width="200"> | **DAViD Normals / Matte** | A person's surface normals (for relighting) or a soft matte, from Microsoft's human-specific models. **DAViD Depth + Normals + Matte** gives depth, normals and matte from one larger model. Downloads itself (449 MB each; 1.4 GB for Depth + Normals + Matte). |
 | <img src="docs/images/models/PaddleOCR.jpg" width="200"> | **PaddleOCR Text Reader** | Finds lines of text in the frame (signs, labels, a held-up card), even rotated, and reads them: one row per line with the text and its box. English by default; other languages by swapping the recognizer. |
 | <img src="docs/images/models/HSEmotion.jpg" width="200"> | **HSEmotion** | Finds faces and scores each one for 7 emotions (happiness, surprise, anger, ...). |
 
