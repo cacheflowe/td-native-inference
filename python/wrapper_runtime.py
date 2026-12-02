@@ -182,3 +182,55 @@ def write_captions(script_op, comp):
 		visible = cut[space + 1:] if 0 <= space < len(cut) - 1 else cut
 	script_op.clear()
 	script_op.appendRow([visible])
+
+
+# The node's status card (wrapper_builder._build_status_card) and the Model page's Acceleration readout.
+# Card states: 0 the icon, 1-3 the model download (model_download.py's Downloadview), 4 a TensorRT engine building.
+STATE_BUILDING = 4
+
+
+def _stat(comp, path, name):
+	"""An info channel of the wrapper's (or its nested detector's) OnnxTOP, 0 if it isn't there."""
+	stats = comp.op(path)
+	channel = stats[name] if stats is not None else None
+	return float(channel.eval()) if channel is not None else 0.0
+
+
+def _building_seconds(comp):
+	"""-1 when no TensorRT build runs, else how long it has been running (the slower of model and detector)."""
+	seconds = -1.0
+	for path in ('inference_stats', 'detector/inference_stats'):
+		if _stat(comp, path, 'trt_building') > 0:
+			seconds = max(seconds, _stat(comp, path, 'trt_build_s'))
+	return seconds
+
+
+def card_state(comp):
+	download = comp.par.Downloadview.eval() if hasattr(comp.par, 'Downloadview') else 0
+	if download:
+		return int(download)
+	return STATE_BUILDING if _building_seconds(comp) >= 0 else 0
+
+
+def _clock(seconds):
+	seconds = int(max(seconds, 0))
+	return f'{seconds // 60}:{seconds % 60:02d}'
+
+
+def card_text(comp):
+	if card_state(comp) == STATE_BUILDING:
+		return (f'{_clock(_building_seconds(comp))} so far. Running on CUDA meanwhile, at a lower frame rate. '
+			'First run only: the engine is cached for next time.')
+	return comp.par.Modelstatus.eval() if hasattr(comp.par, 'Modelstatus') else ''
+
+
+def acceleration(comp):
+	"""What the model runs on now: TensorRT (fully accelerated), CUDA (still building, or the build failed), or not loaded."""
+	if _stat(comp, 'inference_stats', 'loaded') <= 0:
+		return 'Loading...' if _stat(comp, 'inference_stats', 'loading') > 0 else 'Not loaded'
+	building = _building_seconds(comp)
+	if building >= 0:
+		return f'CUDA, TensorRT engine building ({_clock(building)})'
+	if _stat(comp, 'inference_stats', 'tensorrt') > 0:
+		return 'TensorRT'
+	return 'CUDA'	# set to CUDA (RVM), or the TensorRT build failed (the node's warning says so)

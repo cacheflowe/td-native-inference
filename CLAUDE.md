@@ -88,9 +88,11 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
   `scripts/enable_td_dumps.ps1`): [docs/learnings/td-crashes.md](docs/learnings/td-crashes.md). A
   crash loses everything unsaved in the running project: save the dev `.toe` (it saves `private/` too)
   before risky steps, and do risky steps one at a time with a liveness check between.
-- **Nothing loads at open:** OnnxTOP and MediaPipeTOP never start a load while Active is off. Every wrapper has
-  **Active On Start** (default off): on load and on project open Active is set from it, and saving the project
-  writes Active as it (the live value is put back after the save), because opening a project cooks before `onStart`.
+- **Nothing loads at open, but a dropped-in tox runs:** OnnxTOP and MediaPipeTOP never start a load while Active is
+  off. A wrapper's `start_state` sets Active on in `onCreate` (drop-in, paste) and from **Active On Start** (default
+  off) in `onStart` (project open); saving the project writes Active as Active On Start (the live value is put back
+  after the save), because opening a project cooks before `onStart`. `onCreate` does not fire at project open (probed
+  Dec 2, 2026), and a linked tox gets neither hook, so `export()` saves every wrapper with Active off.
   VisionDemo / AudioDemo do the same with **Models On Start**. Check with a fresh TD on the saved file (open it from
   the repo folder, find its bridge on a new port, read the `loaded` channels, stop it by PID).
 - **Models unload when off:** OnnxTOP frees a model's GPU memory `Unload After` (30 s) after Active

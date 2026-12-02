@@ -14,7 +14,9 @@ output columns are in [MODELS.md](MODELS.md); this page covers what they share.
    - **Audio models** (Speech to Text, Sound Classifier): an audio CHOP (Audio Device In, Audio
      File In, ...). Any sample rate works; channels are mixed to mono.
    - **Text to Speech**: type into **Text** and pulse **Speak**, or wire a DAT into the input.
-3. It runs right away (**Active** is on). View the node's first output: for a video model, a
+3. It runs right away: a tox you drop in switches itself on (**Active**). If its model isn't installed yet, the
+   node shows a download card first ([section 6](#6-the-toxes)); the first run of an ONNX model shows a
+   **BUILDING TENSORRT ENGINE** card for a few minutes ([section 4](#4-speed-and-latency)). View the node's first output: for a video model, a
    debug overlay of boxes and skeletons on a transparent background (or the result image for
    matting and depth); for Speech to Text, a closed-caption strip; for the Sound Classifier, a
    bar list of the top sounds.
@@ -50,13 +52,20 @@ The audio toxes have their own outputs, listed in [MODELS.md](MODELS.md#audio-mo
 
 Parameters sit on pages of the tox:
 
-- **Model**: **Active**, the few settings that matter for that model (how many hands, which
-  class, input size, **Wait for Result**, ...) and **Reload**.
+- **Model**: **Active**, **Active On Start**, the few settings that matter for that model (how many hands,
+  which class, input size, **Wait for Result**, ...), **Reload** and, on ONNX models, **Acceleration**
+  (what the model runs on now: TensorRT, or CUDA while its engine builds).
+- **Download** (models that aren't in the zip): the download's switches, status and progress.
 - **Tracking**: how detections become stable tracks (video models with tracks only).
 - **Debug**: **Debug Overlay** on or off (**Show Result** on image models), and on landmark
   models **Overlay Layers**, **Joint Size** and **Joint Outline**.
 - **Performance**: read-only timings in milliseconds, see [section 4](#4-speed-and-latency).
 - **About**: the package version. A tox expects the plugins of its own version.
+
+A tox you drop in (or paste) starts with **Active** on. When a project opens, each model starts as
+**Active On Start** says, off by default, so opening a project loads nothing into GPU memory until you
+turn models on (saving a project writes **Active** that way and keeps your live setting). Turn **Active
+On Start** on for a show machine that must come up running.
 
 **Active** off stops the model and clears its output; after **Unload After** seconds (30 by
 default, 0 = never) the ONNX models also free their GPU memory, and turning **Active** back on
@@ -148,7 +157,9 @@ parameter.
 
 **First run and `trt_cache`.** The first time each ONNX model runs, it starts on CUDA within
 seconds and builds a TensorRT engine in the background. This takes a few minutes, and the frame
-rate is lower meanwhile; the CHOP channel `trt_building` is 1 while it works. The engine is
+rate is lower meanwhile. The node shows a purple **BUILDING TENSORRT ENGINE** card with the time so
+far, and **Acceleration** (Model page) says `CUDA, TensorRT engine building`; when it says `TensorRT`
+the model is fully accelerated (the CHOP channels: `trt_building`, `trt_build_s`, `tensorrt`). The engine is
 cached in a `trt_cache` folder next to the model, so later loads take seconds. Delete that folder
 to force a rebuild. Each input size of a dynamic-size model (**Dynamic Size**) is its own engine,
 so the first use of a new size builds again.
@@ -323,8 +334,8 @@ columns. Choosing between similar ones:
   `models\` folder. The tox's **Download** page fetches it (or run `fetch_models.cmd`, then
   pulse **Reload** on the tox).
 - **The first cook is slow, or the frame rate is low at first, and then it improves:** the
-  TensorRT engine is building ([section 4](#4-speed-and-latency)). Wait a few minutes. If it
-  seems stuck, check `trt_building` in the CHOP.
+  TensorRT engine is building ([section 4](#4-speed-and-latency)): the node shows a card with the time
+  so far. Wait a few minutes; **Acceleration** says `TensorRT` when it's done.
 - **The overlay trails the picture:** `result_delay` is above 0. Turn **Wait for Result** on, or
   accept the lag, or use a Cache TOP as described in section 4.
 - **Tracking ids swap or flicker:** see [section 3](#3-tracking).

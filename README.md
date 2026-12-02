@@ -142,8 +142,8 @@ frame rate meanwhile); after that it loads in seconds.
   pick a device, turn it off and wire CHOP 1 into your own Audio Device Out.
 - **"Model not found ... Looked for models/... in the project folder and in ..."**: the model isn't
   in the installed `models\` folder. The tox's **Download** page fetches it (or run `fetch_models.cmd`).
-- **ONNX models run on CUDA with a TensorRT warning**: the engine is still building (the
-  `trt_building` channel is 1), or an NVIDIA Background TOP loaded its own TensorRT first in this
+- **ONNX models run on CUDA with a TensorRT warning**: the engine is still building (the node
+  shows a **BUILDING TENSORRT ENGINE** card, and **Acceleration** on the Model page says so), or an NVIDIA Background TOP loaded its own TensorRT first in this
   session; see [cpp/OnnxTOP/README.md](cpp/OnnxTOP/README.md).
 
 ## Skills for AI agents

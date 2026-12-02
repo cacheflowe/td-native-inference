@@ -90,7 +90,7 @@ LAYOUT = {
 	# Model download: code and callbacks, then the node card (a band under the outputs).
 	'model_manifest': (0, -340), 'model_download': (1, -340), 'download_exec': (2, -340), 'model_start': (3, -340),
 	'dl_bg': (0, -980), 'dl_title': (1, -980), 'dl_detail': (2, -980), 'dl_bar_back': (3, -980), 'dl_bar': (4, -980),
-	'dl_card': (5, -980), 'viewer_switch': (6, -980),
+	'dl_card': (5, -980), 'viewer_switch': (6, -980), 'card_state': (7, -980),
 }
 LAYOUT_KIND = {
 	# No tracker or visualizers: the resized result sits right after inference.
@@ -133,7 +133,7 @@ LAYOUT_AUDIO_SPEECH = {
 	'component': (0, -260), 'model_pulses': (0, -400),
 	'model_manifest': (2, -680), 'model_download': (3, -680), 'download_exec': (4, -680), 'model_start': (5, -680),
 	'dl_bg': (0, -840), 'dl_title': (1, -840), 'dl_detail': (2, -840), 'dl_bar_back': (3, -840), 'dl_bar': (4, -840),
-	'dl_card': (5, -840), 'viewer_switch': (6, -840),
+	'dl_card': (5, -840), 'viewer_switch': (6, -840), 'card_state': (7, -840),
 }
 DOCKED_AUDIO = ('caption_lines_callbacks', 'latest_callbacks', 'top_callbacks', 'events_callbacks',
 	'top_lines_callbacks', 'speaking_text_callbacks')
@@ -749,13 +749,17 @@ def _build_depth_stack(comp, spec):
 # The project file must also *say* off: opening a project cooks networks before onStart runs, so a wrapper saved with
 # Active on would load before it could be switched off. Saving the project therefore writes Active as Active On Start
 # and puts the live value back right after.
+# Dropping the tox in (or pasting it) runs onCreate: switch it on, so it just works (a missing model downloads first;
+# the plugin only loads once Modelready is on). Opening a project runs onStart: Active On Start (default off), so a
+# project never fills the GPU just by opening. An Active driven by an expression (a demo's toggle, a nested detector)
+# is left alone.
 START_STATE = (
-	"def _apply():\n"
+	"def _apply(value):\n"
 	"\tactive = parent().par.Active\n"
 	"\tif active.mode == ParMode.CONSTANT:\n"
-	"\t\tactive.val = bool(parent().par.Activeonstart.eval())\n"
-	"def onStart():\n\t_apply()\n"
-	"def onCreate():\n\t_apply()\n"
+	"\t\tactive.val = bool(value)\n"
+	"def onStart():\n\t_apply(parent().par.Activeonstart.eval())\n"
+	"def onCreate():\n\t_apply(True)\n"
 	"def onProjectPreSave():\n"
 	"\tactive = parent().par.Active\n"
 	"\tif active.mode == ParMode.CONSTANT and bool(active.eval()) != bool(parent().par.Activeonstart.eval()):\n"
@@ -772,8 +776,8 @@ def _add_start_state(comp, page):
 	"""Active On Start, right after Active, and the Execute DAT applying it on load."""
 	toggle = page.appendToggle('Activeonstart', label='Active On Start')[0]
 	toggle.val = toggle.default = False
-	toggle.help = ('Off: the model starts switched off whenever the project opens or the tox loads, so it holds no GPU memory '
-		'until you turn Active on. On: for a show machine that must come up running.')
+	toggle.help = ('A tox you drop in starts active. Off: when the project opens, the model starts switched off, so it holds no '
+		'GPU memory until you turn Active on (saving writes Active this way). On: for a show machine that must come up running.')
 	start = comp.create('executeDAT', 'start_state')
 	start.par.start = True
 	start.par.create = True
@@ -863,8 +867,8 @@ def _model_entry(spec):
 
 
 # Node card per Downloadview (0 is the icon): background, title.
-DOWNLOAD_BG = ((0.1, 0.1, 0.1), (0.05, 0.2, 0.6), (0.75, 0.42, 0.05), (0.6, 0.08, 0.08))
-DOWNLOAD_TITLE = ('', 'DOWNLOADING MODEL', 'MODEL NEEDED', 'DOWNLOAD FAILED')
+DOWNLOAD_BG = ((0.1, 0.1, 0.1), (0.05, 0.2, 0.6), (0.75, 0.42, 0.05), (0.6, 0.08, 0.08), (0.36, 0.12, 0.55))
+DOWNLOAD_TITLE = ('', 'DOWNLOADING MODEL', 'MODEL NEEDED', 'DOWNLOAD FAILED', 'BUILDING TENSORRT ENGINE')
 
 
 def _build_download(comp, spec, plugin):
@@ -932,9 +936,19 @@ def _build_download(comp, spec, plugin):
 		start.text = ("def onStart():\n\tparent().op('model_download').module.check()\n"
 			"def onCreate():\n\tparent().op('model_download').module.check()\n")
 
-	# The card: a coloured background, a title, the status line and a progress bar, switched in over the icon.
+	return True
+
+
+def _build_status_card(comp):
+	"""The node's status card, switched in over the icon while there is something to say: the model downloading or
+	waiting for a click (states 1-3, model_download.py), or a TensorRT engine building (4). A background, a title, the
+	status line and (downloads) a progress bar. The state is wrapper_runtime.card_state, cooked only while the node's
+	viewer shows the switch."""
 	width, height = ICON_SIZE
-	state = 'parent().par.Downloadview.eval()'
+	state_chop = comp.create('constantCHOP', 'card_state')
+	state_chop.par.name0 = 'state'
+	state_chop.par.value0.expr = "parent().op('component').module.card_state(parent())"
+	state = "int(op('card_state')['state'])"
 	bg = comp.create('constantTOP', 'dl_bg')
 	bg.par.outputresolution = 'custom'
 	bg.par.resolutionw, bg.par.resolutionh = width, height
@@ -942,7 +956,8 @@ def _build_download(comp, spec, plugin):
 		bg.par[channel].expr = f'{tuple(c[index] for c in DOWNLOAD_BG)}[{state}]'
 	title = comp.create('textTOP', 'dl_title')
 	detail = comp.create('textTOP', 'dl_detail')
-	for node, text, size, y in ((title, f'{DOWNLOAD_TITLE}[{state}]', 0.115, 0.3), (detail, "parent().par.Modelstatus.eval()", 0.062, 0.0)):
+	for node, text, size, y in ((title, f'{DOWNLOAD_TITLE}[{state}]', 0.115, 0.3),
+			(detail, "parent().op('component').module.card_text(parent())", 0.062, 0.0)):
 		node.par.outputresolution = 'custom'
 		node.par.resolutionw, node.par.resolutionh = width, height
 		node.par.text.expr = text
@@ -964,16 +979,16 @@ def _build_download(comp, spec, plugin):
 		node.par.sizey = 0.09
 	bar_back.par.sizex, bar_back.par.centerx = 0.84, 0
 	bar_back.par.fillcolorr = bar_back.par.fillcolorg = bar_back.par.fillcolorb = 0
-	bar_back.par.fillalpha = 0.45
+	bar_back.par.fillalpha.expr = f'0.45 if 1 <= {state} <= 3 else 0'	# downloads only
 	bar.par.fillcolorr = bar.par.fillcolorg = bar.par.fillcolorb = 1
-	bar.par.sizex.expr = "0.84 * max(0.012, parent().par.Downloadprogress.eval())"
+	bar.par.fillalpha.expr = f'1 if 1 <= {state} <= 3 else 0'
+	bar.par.sizex.expr = "0.84 * max(0.012, parent().par.Downloadprogress.eval() if hasattr(parent().par, 'Downloadprogress') else 0)"
 	bar.par.centerx.expr = "-0.42 + me.par.sizex.eval() / 2"
 	card = comp.create('compositeTOP', 'dl_card')
 	card.par.operand = 'over'
 	_connect(card, detail, title, bar, bar_back, bg)	# the first input is on top
 	switch = comp.create('switchTOP', 'viewer_switch')
 	switch.par.index.expr = f'int({state} > 0)'
-	return True
 
 
 def _wire_download_viewer(comp, icon):
@@ -1101,12 +1116,22 @@ def build(spec, parent_comp, name=None):
 	_connect(comp.create('outCHOP', 'out_channels'), _build_channels(comp))
 	_build_performance(comp, spec)
 	downloads = _build_download(comp, spec, plugin)
+	card = downloads or spec['plugin'] == 'OnnxTOP'	# TensorRT builds show on the card too
+	if spec['plugin'] == 'OnnxTOP':
+		model_page = next(page for page in comp.customPages if page.name == 'Model')
+		acceleration = model_page.appendStr('Acceleration', label='Acceleration')[0]
+		acceleration.expr = "me.op('component').module.acceleration(me)"
+		acceleration.readOnly = True
+		acceleration.help = ('What the model runs on now. TensorRT is full speed; CUDA while the first TensorRT engine builds '
+			'(the node shows a card meanwhile; later loads use the cached engine), or when the build failed.')
+	if card:
+		_build_status_card(comp)
 	for node in comp.findChildren():
 		node.viewer = False
 	_layout(comp, spec)
 	# The model's icon, also for a renamed copy (a lab's 'hands'); a nested detector keeps its debug viewer.
 	icon = _add_icon(comp, comp.name if comp.name == 'detector' else spec['name'], './debug')
-	if downloads:
+	if card:
 		_wire_download_viewer(comp, icon)
 	_restore_wires(comp, inputs, outputs)
 	return comp
@@ -1310,6 +1335,8 @@ def _build_audio(comp, spec):
 
 	{'transcript': _build_transcript, 'scores': _build_scores, 'speech': _build_speech}[spec['kind']](comp, spec)
 	downloads = _build_download(comp, spec, plugin)	# Kokoro; the other audio models are in the zip
+	if downloads:
+		_build_status_card(comp)
 	release = comp.appendCustomPage('About').appendStr('Version', label='Version')[0]
 	release.val = release.default = version()
 	release.readOnly = True
@@ -1829,6 +1856,11 @@ def export(comp, destination):
 			settings = [('externaltox', ''), ('enableexternaltox', False)]
 			if node.family == 'DAT':
 				settings = [('syncfile', False), ('loadonstart', False), ('file', '')] + settings
+			# A wrapper is saved off: a tox linked into a project gets no onCreate / onStart at open, so the saved value is
+			# what it starts with. Dropping it in switches it on (start_state's onCreate).
+			active = getattr(node.par, 'Active', None)
+			if hasattr(node.par, 'Activeonstart') and active is not None and active.mode == type(active.mode).CONSTANT:
+				settings.append(('Active', False))
 			for name, value in settings:
 				parameter = getattr(node.par, name, None)
 				if parameter is None:

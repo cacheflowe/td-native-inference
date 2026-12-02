@@ -91,7 +91,12 @@ cooks the card while it is shown.
 5. **Polling:** every 12 frames `poll()` reads the status JSON and updates the page and the card. It reschedules itself with the
    DAT object as the `run()` argument, not a path, so renaming the tox after dropping it in doesn't break it.
 6. **Done:** `check()` finds the files, `Modelready` goes on, the plugin gets `Reload` and loads the model, the tint and the icon
-   return.
+   return. A tox you dropped in is already Active (its `start_state` onCreate), so it starts running by itself; switch
+   Active off during the download and it stays off. The first run of an ONNX model then shows the TensorRT build card
+   (`wrapper_runtime.card_state` state 4) until its engine is cached.
+
+Inside VisionDemo and AudioDemo a model that is off doesn't cook, so its check can't run when the demo loads: turning
+the model's toggle on runs it (`model_controls.check_model`).
 
 Where the files go (`destination`): into the checkout's `models/` when the exe is the checkout's `plugins/modelfetch.exe`,
 else `models/` next to the exe (an installed `Documents/Derivative/Plugins/<folder>/models/`). Both are where OnnxTOP looks.

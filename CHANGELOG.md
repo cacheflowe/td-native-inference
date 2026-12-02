@@ -14,10 +14,17 @@
   never waits: resumable, SHA-256 checked, pinned to the revisions in `models/manifest.json`.
   Holistic GPU shows its person detector's YOLO26 download on its own node. `fetch_models.cmd`
   still downloads everything ahead of time, from the same manifest. See `docs/MODEL-DOWNLOADS.md`.
-- **Nothing loads at open.** OnnxTOP and MediaPipeTOP never start loading a model while Active is
-  off, and every tox has **Active On Start** (default off; VisionDemo and AudioDemo: **Models On
-  Start**). Saving a project stores Active as that setting, so opening a project no longer fills
-  the GPU with every model in it.
+- **Toxes start on when you drop them in, and nothing loads when a project opens.** A tox dragged
+  (or pasted) into a network switches itself on; one whose model is still downloading turns on when
+  the download finishes. When a project opens, each model starts as its new **Active On Start** says
+  (default off; VisionDemo and AudioDemo: **Models On Start**), and saving a project writes Active
+  that way, so opening a project no longer fills the GPU with every model in it. OnnxTOP and
+  MediaPipeTOP never start loading a model while Active is off.
+- **You can see TensorRT engine builds.** The first run of an ONNX model runs on CUDA while its
+  TensorRT engine builds in the background (minutes; 20+ for Depth Anything 3): the node now shows a
+  purple **BUILDING TENSORRT ENGINE** card with the time so far, and the Model page's new
+  **Acceleration** says what the model runs on (`TensorRT` once fully accelerated). OnnxTOP has a new
+  `trt_build_s` info channel (seconds since the build started).
 - **PaddleOCR Text Reader** (`PaddleOCR.tox`): finds and reads text in live video (PP-OCRv5 mobile,
   English; other languages by swapping the recognizer and dictionary). About 5 ms per frame with
   TensorRT. Each line is a track with its text, confidence and the four corners of a rotated box;

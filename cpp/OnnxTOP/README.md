@@ -291,7 +291,8 @@ the Holistic mode above replaced it.
 - **Info CHOP:** `loaded, loading, tensorrt, num_detections, infer_ms, execute_ms, model_w, model_h,
   trt_building, result_delay, run_ms, decode_ms` and the running averages `infer_ms_avg,
   execute_ms_avg, run_ms_avg, decode_ms_avg` (about ten cooks; the wrappers' Performance page), then
-  `pair_interval` (frame pairs: seconds between the pair's two frames, 0 until known).
+  `pair_interval` (frame pairs: seconds between the pair's two frames, 0 until known) and
+  `trt_build_s` (seconds since the background TensorRT build started, 0 when none is running).
   `infer_ms` is the inference's GPU time (CUDA events); `result_delay` is how many input frames old
   the current detections are (0 with Wait for Result on); `run_ms` is the CPU time ONNX Runtime
   takes to launch the run (paid in the cook either way); `decode_ms` is reading back and decoding

@@ -677,6 +677,8 @@ void OnnxTOP::loadEngines(EngineConfig cfg, std::vector<Companion> companions)
 			failLoad(err);
 			return;
 		}
+		myUpgradeStartMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+			std::chrono::steady_clock::now().time_since_epoch()).count();
 		myUpgrading = true;
 		if (!publishAll(set, "Running on CUDA while the TensorRT engine builds in the background "
 			"(first run for this model / size / precision: a few minutes, lower frame rate meanwhile)"))
@@ -2104,7 +2106,7 @@ bool OnnxTOP::runLandmarkCrops(OnnxEngine& engine, int start, int count, std::st
 
 int32_t OnnxTOP::getNumInfoCHOPChans(void*)
 {
-	return 17;
+	return 18;
 }
 
 void OnnxTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void*)
@@ -2134,6 +2136,15 @@ void OnnxTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void*)
 		case 15: chan->name->setString("decode_ms_avg");	chan->value = (float)std::max(myAvgMs[3], 0.0); break;
 		// Frame pairs: seconds between the pair's two frames (0 = not known yet), for flow per second.
 		case 16: chan->name->setString("pair_interval");	chan->value = (float)myPairInterval; break;
+		// Seconds since the background TensorRT build started (0 when none is running), for a status display.
+		case 17:
+		{
+			chan->name->setString("trt_build_s");
+			const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now().time_since_epoch()).count();
+			chan->value = myUpgrading ? (float)((nowMs - myUpgradeStartMs.load()) / 1000.0) : 0.f;
+			break;
+		}
 	}
 }
 

@@ -121,6 +121,7 @@ private:
 	double						myPairLastAdvance = -1.0;
 	double						myPairInterval = 0.0;
 	std::atomic<bool>			myUpgrading{ false };	// Auto: running on CUDA, TensorRT building
+	std::atomic<int64_t>		myUpgradeStartMs{ 0 };	// steady clock, when that build started (trt_build_s)
 	std::string					myStaticModelPath;		// last model probed as fixed-size (Dynamic Size ignored)
 	EngineConfig				myRequestedConfig;
 	bool						myHasRequested = false;
