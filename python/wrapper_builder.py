@@ -91,8 +91,6 @@ LAYOUT = {
 	'detector': (1, -20), 'crop_boxes': (2, 320), 'rtmw_info': (2, 60), 'detector_gate': (0, 320),
 	# Model download: code and callbacks, then the node card (a band under the outputs).
 	'model_manifest': (0, -340), 'model_download': (1, -340), 'download_exec': (2, -340), 'model_start': (3, -340),
-	'dl_panel': (0, -980), 'dl_accent': (1, -980), 'dl_title': (2, -980), 'dl_detail': (3, -980), 'dl_bar_back': (4, -980),
-	'dl_bar': (5, -980), 'dl_card': (6, -980), 'viewer_switch': (7, -980), 'card_state': (8, -980),
 }
 LAYOUT_KIND = {
 	# No tracker or visualizers: the resized result sits right after inference.
@@ -116,8 +114,6 @@ LAYOUT_AUDIO = {
 	'inference_stats': (0, -540), 'status': (1, -540), 'channels': (2, -470), 'out_channels': (7, -470),
 	'component': (0, -100), 'model_pulses': (0, -260), 'start_state': (0, -400),
 	'model_manifest': (2, -680), 'model_download': (3, -680), 'download_exec': (4, -680), 'model_start': (5, -680),
-	'dl_panel': (0, -840), 'dl_accent': (1, -840), 'dl_title': (2, -840), 'dl_detail': (3, -840), 'dl_bar_back': (4, -840),
-	'dl_bar': (5, -840), 'dl_card': (6, -840), 'viewer_switch': (7, -840), 'card_state': (8, -840),
 }
 LAYOUT_AUDIO_SCORES = {
 	'input': (0, 180), 'inference': (1, 180), 'keep_cooking': (1, 330), 'info': (1, 20),
@@ -137,8 +133,6 @@ LAYOUT_AUDIO_SPEECH = {
 	'inference_stats': (0, -540), 'status': (1, -540), 'out_channels': (7, -540),
 	'component': (0, -260), 'model_pulses': (0, -400), 'start_state': (1, -400),
 	'model_manifest': (2, -680), 'model_download': (3, -680), 'download_exec': (4, -680), 'model_start': (5, -680),
-	'dl_panel': (0, -840), 'dl_accent': (1, -840), 'dl_title': (2, -840), 'dl_detail': (3, -840), 'dl_bar_back': (4, -840),
-	'dl_bar': (5, -840), 'dl_card': (6, -840), 'viewer_switch': (7, -840), 'card_state': (8, -840),
 }
 DOCKED_AUDIO = ('caption_lines_callbacks', 'latest_callbacks', 'top_callbacks', 'events_callbacks',
 	'top_lines_callbacks', 'speaking_text_callbacks')
@@ -1058,6 +1052,23 @@ def _build_status_card(comp):
 	switch.par.index.expr = f'int({state} > 0)'
 
 
+CARD_ROW = ('dl_panel', 'dl_accent', 'dl_title', 'dl_detail', 'dl_bar_back', 'dl_bar')
+
+
+def _place_card(comp, icon):
+	"""The card's nodes next to the icon, at the top of the network: its layers in a row just above the icon, then the
+	state, the composite and the viewer switch to the right of the icon."""
+	chain = (*CARD_ROW, 'card_state', 'dl_card', 'viewer_switch', 'icon')
+	others = [node.nodeY for node in comp.findChildren(depth=1) if node.name not in chain]
+	row = max([560] + [y + 160 for y in others])
+	if icon is not None:
+		icon.nodeX, icon.nodeY = 0, row
+	for column, name in enumerate(CARD_ROW):
+		comp.op(name).nodeX, comp.op(name).nodeY = column * COLUMN, row + 150
+	for column, name in enumerate(('card_state', 'dl_card', 'viewer_switch'), start=len(CARD_ROW)):
+		comp.op(name).nodeX, comp.op(name).nodeY = column * COLUMN, row + (150 if name == 'card_state' else 0)
+
+
 def _wire_download_viewer(comp, icon):
 	"""After the icon exists: the node viewer is the switch between it (input 0) and the download card."""
 	switch = comp.op('viewer_switch')
@@ -1067,6 +1078,7 @@ def _wire_download_viewer(comp, icon):
 	card = comp.op('dl_card')
 	card.inputConnectors[len(card.inputs)].connect(underlay)	# the panel sits over the icon's top half
 	_connect(switch, underlay, card)
+	_place_card(comp, icon)
 	switch.viewer = False
 	comp.par.opviewer = './viewer_switch'
 	comp.viewer = True
@@ -1102,6 +1114,8 @@ def _layout(comp, spec):
 		if callbacks is not None and host is not None:
 			callbacks.nodeX, callbacks.nodeY = host.nodeX, host.nodeY - 110
 			callbacks.dock = host
+	if comp.op('dl_card') is not None:	# the audio builders wire the card before this layout
+		_place_card(comp, comp.op('icon'))
 
 
 def _take_place(parent_comp, name):
