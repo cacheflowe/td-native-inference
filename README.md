@@ -33,7 +33,9 @@ image, tables with stable track ids, and CHOP channels. More detail on each:
    blue **DOWNLOADING MODEL** card with a progress bar, then the model starts on its own. Models under a restrictive
    license wait for you: YOLO26 (AGPL-3.0, also Holistic GPU's person detector), Robust Video Matting (GPL-3.0) and
    DepthART (non-commercial weights) show an orange **MODEL NEEDED** card until you tick **Accept License** on the
-   tox's **Download** page. Files go to the installed `models\` folder, pinned and checksum-verified:
+   tox's **Download** page. Each file is pinned to a tested version and checksum-verified, and goes to
+   `Documents\Derivative\Plugins\td-native-inference\models\` (next to the bundled ones, shared by every project, so a
+   model downloads once per machine; a project with its own `models\` folder next to its `.toe` is checked first):
 
    | Downloads by itself | Size | | Needs Accept License | Size |
    |---|---|---|---|---|

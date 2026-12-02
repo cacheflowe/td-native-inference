@@ -254,7 +254,8 @@ demos in `tox/demos/`.
 | `demos/AudioDemo` | audio, optional DAT | The three audio models on toggles | TOP 1, CHOP 1, DATs |
 
 Licenses and downloaded models. A tox whose model isn't in the zip downloads it itself, into the
-installed `models\` folder, showing a card with a progress bar on its node (its **Download** page has
+installed `models\` folder (`Documents\Derivative\Plugins\td-native-inference\models\`, shared by
+every project), showing a card with a progress bar on its node (its **Download** page has
 the switches and the status; `docs/MODEL-DOWNLOADS.md` explains it):
 
 - **YOLO26** (Detect, Seg, Pose, and the person detector inside Holistic GPU) is AGPL-3.0,

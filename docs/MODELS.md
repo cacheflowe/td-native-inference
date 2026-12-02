@@ -455,10 +455,11 @@ Streaming speech to text with closed captions.
 | DAT 2 `latest` | One row: the newest sentence (`segment, start_ms, end_ms, text`) and the current `interim` guess. |
 
 **Model** page:
-- **Transcriber Model** picks the speech model:
-  - `models/asr/moonshine_tiny_5s_i8.litertlm` (default, fast, shows words while you speak).
-  - `whisper_tiny_30s_i8` (more accurate, sentence at a time).
-  - Larger models such as Parakeet or Qwen3-ASR can be downloaded from huggingface.co/litert-community.
+- **Transcriber Model** picks the speech model from a menu (the tox downloads the one you pick if it's missing):
+  - **Moonshine Tiny** (default, fast, shows words while you speak).
+  - **Whisper Tiny** (more accurate, sentence at a time).
+  - Or type the path of another `.litertlm` bundle: larger models such as Parakeet or Qwen3-ASR can be downloaded
+    from huggingface.co/litert-community.
 - **Skip Silence** sends only speech to the model; without it, models tend to invent text from room noise.
 - Speech is detected when the input is **Noise Ratio** times louder than the tracked background noise, and at least **Silence Level**:
   - If noise still turns into text, raise Noise Ratio.

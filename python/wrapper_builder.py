@@ -114,7 +114,10 @@ LAYOUT_AUDIO = {
 	'captions': (5, 230), 'transparent': (5, 380), 'preview': (6, 230), 'debug': (7, 230),
 	'transcript': (2, -100), 'out_transcript': (7, -100), 'latest': (3, -240), 'out_latest': (7, -240),
 	'inference_stats': (0, -540), 'status': (1, -540), 'channels': (2, -470), 'out_channels': (7, -470),
-	'component': (0, -100), 'model_pulses': (0, -260), 'start_state': (0, -340),
+	'component': (0, -100), 'model_pulses': (0, -260), 'start_state': (0, -400),
+	'model_manifest': (2, -680), 'model_download': (3, -680), 'download_exec': (4, -680), 'model_start': (5, -680),
+	'dl_bg': (0, -840), 'dl_title': (1, -840), 'dl_detail': (2, -840), 'dl_bar_back': (3, -840), 'dl_bar': (4, -840),
+	'dl_card': (5, -840), 'viewer_switch': (6, -840), 'card_state': (7, -840),
 }
 LAYOUT_AUDIO_SCORES = {
 	'input': (0, 180), 'inference': (1, 180), 'keep_cooking': (1, 330), 'info': (1, 20),
@@ -122,7 +125,7 @@ LAYOUT_AUDIO_SCORES = {
 	'top_lines': (3, 380), 'top_text': (4, 380), 'transparent': (5, 520), 'preview': (6, 450), 'debug': (7, 450),
 	'top': (2, -100), 'out_top': (7, -100),
 	'events': (2, -300), 'inference_stats': (0, -540), 'status': (1, -540), 'channels': (3, -420),
-	'out_channels': (7, -420), 'component': (0, -100), 'model_pulses': (0, -260), 'start_state': (0, -340),
+	'out_channels': (7, -420), 'component': (0, -100), 'model_pulses': (0, -260), 'start_state': (0, -400),
 }
 LAYOUT_AUDIO_SPEECH = {
 	'input': (0, 20), 'inference': (1, 180), 'keep_cooking': (1, 330),
@@ -132,7 +135,7 @@ LAYOUT_AUDIO_SPEECH = {
 	'transparent': (5, 760), 'preview': (6, 610), 'debug': (7, 610),
 	'info': (2, -100), 'out_lines': (7, -100),
 	'inference_stats': (0, -540), 'status': (1, -540), 'out_channels': (7, -540),
-	'component': (0, -260), 'model_pulses': (0, -400),
+	'component': (0, -260), 'model_pulses': (0, -400), 'start_state': (1, -400),
 	'model_manifest': (2, -680), 'model_download': (3, -680), 'download_exec': (4, -680), 'model_start': (5, -680),
 	'dl_bg': (0, -840), 'dl_title': (1, -840), 'dl_detail': (2, -840), 'dl_bar_back': (3, -840), 'dl_bar': (4, -840),
 	'dl_card': (5, -840), 'viewer_switch': (6, -840), 'card_state': (7, -840),
@@ -246,6 +249,25 @@ def _expose(page, node, name, exposed_name=None):
 		# .eval() so menu values forward by name even when the wrapper's menu is shorter.
 		source.expr = f'parent().par.{target.name}.eval()'
 	return group, pulses
+
+
+def _expose_choices(page, node, name, choices):
+	"""A model file parameter as a menu of the files the wrapper knows ({path: label}), so a user picks a name
+	instead of typing a path. A StrMenu: another path can still be typed in."""
+	source = node.par[name]
+	target = page.appendStrMenu(name, label=source.label)[0]
+	target.menuNames = list(choices)
+	target.menuLabels = list(choices.values())
+	target.val = target.default = source.eval()
+	target.help = ('Pick a model; the tox downloads it if it is missing. Or type the path of another file. '
+		+ (source.help or ''))
+	source.expr = f'parent().par.{name}.eval()'
+	return [target], []
+
+
+def _expose_model_par(page, node, name, spec):
+	choices = spec.get('file_menus', {}).get(name)
+	return _expose_choices(page, node, name, choices) if choices else _expose(page, node, name)
 
 
 def _restrict_menu(parameter, choices):
@@ -792,7 +814,7 @@ def _build_pages(comp, spec, plugin, tracker):
 	model_page = comp.appendCustomPage('Model')
 	pulses = []
 	for name in (*ALWAYS_EXPOSED, *spec.get('model', ()), *ALWAYS_PULSES, *(n for n in UNLOAD_PARS if hasattr(plugin.par, n))):
-		_, found = _expose(model_page, plugin, name)
+		_, found = _expose_model_par(model_page, plugin, name, spec)
 		pulses += found
 		if name == 'Active':
 			_add_start_state(comp, model_page)
@@ -854,7 +876,8 @@ def _model_entry(spec):
 	"""This wrapper's slice of models/manifest.json: the model entry that lists the wrapper, with only the files
 	its preset points at (plus an ONNX external-data file named <model>_data). None when nothing it needs can be
 	downloaded (the models in the release zip, MediaPipe's). The spec's `download_files` adds files a model parameter
-	can be switched to (Speech to Text's Whisper); the tox downloads only the ones its parameters point at."""
+	can be switched to (Speech to Text's Whisper); the tox downloads only the ones its parameters point at. The spec's
+	`file_menus` ({par: {path: label}}) shows such a parameter as a menu of those files."""
 	manifest = root() / MODEL_MANIFEST
 	if not manifest.exists():
 		return None
@@ -1331,7 +1354,7 @@ def _build_audio(comp, spec):
 	model_page = comp.appendCustomPage('Model')
 	pulses = []
 	for name in (*ALWAYS_EXPOSED, *spec.get('model', ()), *ALWAYS_PULSES):
-		pulses += _expose(model_page, plugin, name)[1]
+		pulses += _expose_model_par(model_page, plugin, name, spec)[1]
 		if name == 'Active':
 			_add_start_state(comp, model_page)
 	if pulses:
