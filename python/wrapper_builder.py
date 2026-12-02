@@ -91,8 +91,8 @@ LAYOUT = {
 	'detector': (1, -20), 'crop_boxes': (2, 320), 'rtmw_info': (2, 60), 'detector_gate': (0, 320),
 	# Model download: code and callbacks, then the node card (a band under the outputs).
 	'model_manifest': (0, -340), 'model_download': (1, -340), 'download_exec': (2, -340), 'model_start': (3, -340),
-	'dl_bg': (0, -980), 'dl_title': (1, -980), 'dl_detail': (2, -980), 'dl_bar_back': (3, -980), 'dl_bar': (4, -980),
-	'dl_card': (5, -980), 'viewer_switch': (6, -980), 'card_state': (7, -980),
+	'dl_panel': (0, -980), 'dl_accent': (1, -980), 'dl_title': (2, -980), 'dl_detail': (3, -980), 'dl_bar_back': (4, -980),
+	'dl_bar': (5, -980), 'dl_card': (6, -980), 'viewer_switch': (7, -980), 'card_state': (8, -980),
 }
 LAYOUT_KIND = {
 	# No tracker or visualizers: the resized result sits right after inference.
@@ -116,8 +116,8 @@ LAYOUT_AUDIO = {
 	'inference_stats': (0, -540), 'status': (1, -540), 'channels': (2, -470), 'out_channels': (7, -470),
 	'component': (0, -100), 'model_pulses': (0, -260), 'start_state': (0, -400),
 	'model_manifest': (2, -680), 'model_download': (3, -680), 'download_exec': (4, -680), 'model_start': (5, -680),
-	'dl_bg': (0, -840), 'dl_title': (1, -840), 'dl_detail': (2, -840), 'dl_bar_back': (3, -840), 'dl_bar': (4, -840),
-	'dl_card': (5, -840), 'viewer_switch': (6, -840), 'card_state': (7, -840),
+	'dl_panel': (0, -840), 'dl_accent': (1, -840), 'dl_title': (2, -840), 'dl_detail': (3, -840), 'dl_bar_back': (4, -840),
+	'dl_bar': (5, -840), 'dl_card': (6, -840), 'viewer_switch': (7, -840), 'card_state': (8, -840),
 }
 LAYOUT_AUDIO_SCORES = {
 	'input': (0, 180), 'inference': (1, 180), 'keep_cooking': (1, 330), 'info': (1, 20),
@@ -137,8 +137,8 @@ LAYOUT_AUDIO_SPEECH = {
 	'inference_stats': (0, -540), 'status': (1, -540), 'out_channels': (7, -540),
 	'component': (0, -260), 'model_pulses': (0, -400), 'start_state': (1, -400),
 	'model_manifest': (2, -680), 'model_download': (3, -680), 'download_exec': (4, -680), 'model_start': (5, -680),
-	'dl_bg': (0, -840), 'dl_title': (1, -840), 'dl_detail': (2, -840), 'dl_bar_back': (3, -840), 'dl_bar': (4, -840),
-	'dl_card': (5, -840), 'viewer_switch': (6, -840), 'card_state': (7, -840),
+	'dl_panel': (0, -840), 'dl_accent': (1, -840), 'dl_title': (2, -840), 'dl_detail': (3, -840), 'dl_bar_back': (4, -840),
+	'dl_bar': (5, -840), 'dl_card': (6, -840), 'viewer_switch': (7, -840), 'card_state': (8, -840),
 }
 DOCKED_AUDIO = ('caption_lines_callbacks', 'latest_callbacks', 'top_callbacks', 'events_callbacks',
 	'top_lines_callbacks', 'speaking_text_callbacks')
@@ -893,7 +893,9 @@ def _model_entry(spec):
 
 
 # Node card per Downloadview (0 is the icon): background, title.
-DOWNLOAD_BG = ((0.1, 0.1, 0.1), (0.05, 0.2, 0.6), (0.75, 0.42, 0.05), (0.6, 0.08, 0.08), (0.36, 0.12, 0.55))
+CARD_ACCENT = ((0.7, 0.7, 0.7), (0.35, 0.62, 1.0), (0.96, 0.64, 0.25), (0.95, 0.36, 0.36), (0.72, 0.52, 1.0))
+CARD_FILL, CARD_BORDER = (0.067, 0.09, 0.1), (0.2, 0.24, 0.27)	# the icon's row panels (scripts/build_icons.py)
+CARD_PANEL = (0.06, 0.035, 0.94, 0.47)	# left, top, right, bottom as fractions of the icon: over its diagram
 DOWNLOAD_TITLE = ('', 'DOWNLOADING MODEL', 'MODEL NEEDED', 'DOWNLOAD FAILED', 'BUILDING TENSORRT ENGINE')
 
 
@@ -981,44 +983,77 @@ def _build_status_card(comp):
 	state_chop.par.name0 = 'state'
 	state_chop.par.value0.expr = "parent().op('component').module.card_state(parent())"
 	state = "int(op('card_state')['state'])"
-	bg = comp.create('constantTOP', 'dl_bg')
-	bg.par.outputresolution = 'custom'
-	bg.par.resolutionw, bg.par.resolutionh = width, height
-	for index, channel in enumerate(('colorr', 'colorg', 'colorb')):
-		bg.par[channel].expr = f'{tuple(c[index] for c in DOWNLOAD_BG)}[{state}]'
-	title = comp.create('textTOP', 'dl_title')
-	detail = comp.create('textTOP', 'dl_detail')
-	for node, text, size, y in ((title, f'{DOWNLOAD_TITLE}[{state}]', 0.115, 0.3),
-			(detail, "parent().op('component').module.card_text(parent())", 0.062, 0.0)):
+
+	def accent(channel):
+		return f'{tuple(c[channel] for c in CARD_ACCENT)}[{state}]'
+
+	def canvas(node):
 		node.par.outputresolution = 'custom'
 		node.par.resolutionw, node.par.resolutionh = width, height
+		if hasattr(node.par, 'bgalpha'):
+			node.par.bgalpha = 0
+
+	def rect(name, center, size):
+		node = comp.create('rectangleTOP', name)
+		canvas(node)
+		node.par.sizeunit = node.par.centerunit = 'fraction'
+		node.par.centerx, node.par.centery = center	# from the middle of the image, +y up
+		node.par.sizex, node.par.sizey = size
+		return node
+
+	# A panel over the top half of the icon (its diagram), styled like the icon's Engine / Package rows: dark, a thin
+	# border, an accent bar on the left. The tox's name and rows stay visible below it.
+	left, top, right, bottom = CARD_PANEL
+	cx, cy = (left + right) / 2 - 0.5, 0.5 - (top + bottom) / 2
+	panel = rect('dl_panel', (cx, cy), (right - left, bottom - top))
+	panel.par.fillcolorr, panel.par.fillcolorg, panel.par.fillcolorb = CARD_FILL
+	panel.par.fillalpha = 0.96
+	panel.par.borderr, panel.par.borderg, panel.par.borderb = CARD_BORDER
+	panel.par.borderwidth = 1
+	panel.par.borderwidthunit = 'pixels'
+	panel.par.cornerradius = 7
+	panel.par.cornerradiusunit = 'pixels'
+	bar_x = left + 0.035
+	stripe = rect('dl_accent', (bar_x - 0.5, cy), (0.016, (bottom - top) * 0.72))
+	stripe.par.cornerradius = 2
+	stripe.par.cornerradiusunit = 'pixels'
+	for index, channel in enumerate(('fillcolorr', 'fillcolorg', 'fillcolorb')):
+		stripe.par[channel].expr = accent(index)
+	text_x = bar_x + 0.035 - 0.5
+	title = comp.create('textTOP', 'dl_title')
+	detail = comp.create('textTOP', 'dl_detail')
+	for node, text, size, y in ((title, f'{DOWNLOAD_TITLE}[{state}]', 0.056, top + 0.05),
+			(detail, "parent().op('component').module.card_text(parent())", 0.047, top + 0.145)):
+		canvas(node)
 		node.par.text.expr = text
 		node.par.fontsizex = node.par.fontsizey = size * height
 		node.par.fontsizexunit = node.par.fontsizeyunit = 'pixels'
-		node.par.bgalpha = 0
 		node.par.wordwrap = True
-		node.par.alignx = 'center'
-		node.par.positionunit = 'fraction'
-		node.par.positionx, node.par.positiony = 0, y	# measured from the middle, like the rectangles'
-	bar_back = comp.create('rectangleTOP', 'dl_bar_back')
-	bar = comp.create('rectangleTOP', 'dl_bar')
+		node.par.alignx, node.par.aligny = 'left', 'top'
+		# Border Space is the margin from the image's edges, which word wrap keeps to as well: the panel's inside.
+		node.par.borderspace1, node.par.borderspace2 = (text_x + 0.5) * width, y * height
+	for index, channel in enumerate(('fontcolorr', 'fontcolorg', 'fontcolorb')):
+		title.par[channel].expr = accent(index)
+	detail.par.fontcolorr = detail.par.fontcolorg = detail.par.fontcolorb = 0.82
+	track = right - 0.04 - (text_x + 0.5)	# the progress bar's full width, under the text
+	bar_y = 0.5 - bottom + 0.06
+	bar_back = rect('dl_bar_back', (text_x + track / 2, bar_y), (track, 0.025))
+	bar = rect('dl_bar', (0, bar_y), (track, 0.025))
 	for node in (bar_back, bar):
-		node.par.outputresolution = 'custom'
-		node.par.resolutionw, node.par.resolutionh = width, height
-		node.par.sizeunit = node.par.centerunit = 'fraction'
-		node.par.bgalpha = 0
-		node.par.centery = -0.34	# a Rectangle TOP's centre is measured from the middle of the image
-		node.par.sizey = 0.09
-	bar_back.par.sizex, bar_back.par.centerx = 0.84, 0
-	bar_back.par.fillcolorr = bar_back.par.fillcolorg = bar_back.par.fillcolorb = 0
-	bar_back.par.fillalpha.expr = f'0.45 if 1 <= {state} <= 3 else 0'	# downloads only
-	bar.par.fillcolorr = bar.par.fillcolorg = bar.par.fillcolorb = 1
-	bar.par.fillalpha.expr = f'1 if 1 <= {state} <= 3 else 0'
-	bar.par.sizex.expr = "0.84 * max(0.012, parent().par.Downloadprogress.eval() if hasattr(parent().par, 'Downloadprogress') else 0)"
-	bar.par.centerx.expr = "-0.42 + me.par.sizex.eval() / 2"
+		node.par.cornerradius = 2
+		node.par.cornerradiusunit = 'pixels'
+	bar_back.par.fillcolorr = bar_back.par.fillcolorg = bar_back.par.fillcolorb = 1
+	bar_back.par.fillalpha.expr = f'0.12 if {state} == 1 else 0'	# while downloading
+	for index, channel in enumerate(('fillcolorr', 'fillcolorg', 'fillcolorb')):
+		bar.par[channel].expr = accent(index)
+	bar.par.fillalpha.expr = f'1 if {state} == 1 else 0'
+	bar.par.sizex.expr = (f"{track} * max(0.02, parent().par.Downloadprogress.eval() "
+		"if hasattr(parent().par, 'Downloadprogress') else 0)")
+	bar.par.centerx.expr = f"{text_x} + me.par.sizex.eval() / 2"
 	card = comp.create('compositeTOP', 'dl_card')
 	card.par.operand = 'over'
-	_connect(card, detail, title, bar, bar_back, bg)	# the first input is on top
+	canvas(card)
+	_connect(card, detail, title, bar, bar_back, stripe, panel)	# the first input is on top; the icon goes last
 	switch = comp.create('switchTOP', 'viewer_switch')
 	switch.par.index.expr = f'int({state} > 0)'
 
@@ -1028,7 +1063,10 @@ def _wire_download_viewer(comp, icon):
 	switch = comp.op('viewer_switch')
 	if switch is None:
 		return
-	_connect(switch, icon if icon is not None else comp.op('debug'), comp.op('dl_card'))
+	underlay = icon if icon is not None else comp.op('debug')
+	card = comp.op('dl_card')
+	card.inputConnectors[len(card.inputs)].connect(underlay)	# the panel sits over the icon's top half
+	_connect(switch, underlay, card)
 	switch.viewer = False
 	comp.par.opviewer = './viewer_switch'
 	comp.viewer = True

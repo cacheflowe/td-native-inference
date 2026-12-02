@@ -1,8 +1,8 @@
 # How models download themselves
 
 A model tox whose model file isn't on disk downloads it by itself. Nothing is installed by hand,
-and the node says what is going on: a blue **DOWNLOADING MODEL** card with a progress bar replaces its icon until the model is
-ready, then the model loads and the icon returns.
+and the node says what is going on: a **DOWNLOADING MODEL** panel with a progress bar over the top half of its icon until the
+model is ready, then the model loads and the panel goes away.
 
 This page explains the pieces, what the user sees, and how to add a model. The plan and the open items are in
 [TODO-model-downloads.md](TODO-model-downloads.md).
@@ -57,15 +57,18 @@ The **Download** page on the tox:
 
 The node itself (in the network, where the icon is):
 
-| Card | When |
+| Panel | When |
 |---|---|
-| Blue **DOWNLOADING MODEL**, status text, a progress bar | Downloading or checking the hash. The node is tinted blue too. |
-| Orange **MODEL NEEDED** | The model is missing and needs a click: tick Accept License, or pulse Download Model (DAViD, 2.3 GB, waits for a click). Tinted orange. |
-| Red **DOWNLOAD FAILED** | Network error, checksum mismatch, or the downloader missing. The text says why. Pulse Download Model to retry. Tinted red. |
+| Blue **DOWNLOADING MODEL**, status text, a progress bar | Downloading or checking the hash. |
+| Orange **MODEL NEEDED** | The model is missing and needs a click: tick Accept License, or pulse Download Model. |
+| Red **DOWNLOAD FAILED** | Network error, checksum mismatch, or the downloader missing. The text says why. Pulse Download Model to retry. |
+| Purple **BUILDING TENSORRT ENGINE** | An ONNX model's first run: the engine builds in the background (the time so far); the model runs on CUDA meanwhile. |
 | The usual icon | Model ready. |
 
-The card is a small network of TOPs behind a Switch TOP (`viewer_switch`, input 0 the icon, input 1 `dl_card`). The Switch only
-cooks the card while it is shown.
+The panel is drawn like the icon's Engine / Package rows (dark, a thin border, an accent bar in the state's colour) over the
+top half of the icon, its diagram, so the tox's name and rows stay readable. It is a small network of TOPs composited over the
+icon (`dl_card`, its last input the icon) behind a Switch TOP (`viewer_switch`: input 0 the icon, input 1 `dl_card`); the Switch
+only cooks the card while it is shown.
 
 ### Which models start on their own
 

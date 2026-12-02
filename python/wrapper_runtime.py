@@ -219,8 +219,7 @@ def _clock(seconds):
 
 def card_text(comp):
 	if card_state(comp) == STATE_BUILDING:
-		return (f'{_clock(_building_seconds(comp))} so far. Running on CUDA meanwhile, at a lower frame rate. '
-			'First run only: the engine is cached for next time.')
+		return f'{_clock(_building_seconds(comp))} so far. Runs on CUDA until it is done; first run only.'
 	return comp.par.Modelstatus.eval() if hasattr(comp.par, 'Modelstatus') else ''
 
 
