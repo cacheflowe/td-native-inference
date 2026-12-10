@@ -4,7 +4,9 @@
 #
 #   dev      Move the installed binaries out of Plugins\ (to ..\Derivative\td-native-inference.disabled\)
 #            so the dev project loads its own plugins\ build.
-#   install  Copy the local plugins\ build into the install folder, for use in every project.
+#   install  Install the local build the way the release zip does: every file release-manifest.json maps into
+#            td-native-inference\ (the plugins\ build, models\manifest.json and the bundled models), for use in
+#            every project. Downloaded models are not in the zip and stay as they are.
 #   status   Show which binaries are where.
 #   release  Test a release zip the way users install it: move the whole install folder (binaries AND models) aside
 #            to ..\Derivative\td-native-inference.release-test-aside\, then extract the zip's td-native-inference
@@ -12,8 +14,8 @@
 #            newest build\td-native-inference-v*.zip). Models start empty, so the downloads run for real.
 #   restore  Undo release: delete the test install (and the models it downloaded) and move the aside folder back.
 #
-# Only the compiled files move. The install's models\ folder belongs to fetch_models.ps1 and the
-# release zip, and stays put. TouchDesigner must be closed (it locks loaded DLLs).
+# dev moves only the compiled files: the install's models\ folder stays put. TouchDesigner must be closed
+# (it locks loaded DLLs).
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\plugins.ps1 dev|install|status|release|restore [-Zip <path>]
 param(
@@ -24,15 +26,23 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-# Same binaries as the release zip (scripts/release.py).
-$binaries = @('OnnxTOP.dll', 'onnxtop_tool.exe', 'MediaPipeTOP.dll', 'MediaPipeCHOP.dll', 'TrackerDAT.dll', 'PuppetCHOP.dll', 'libmediapipe.dll', 'modelfetch.exe')
-
-$build = Join-Path (Split-Path $PSScriptRoot -Parent) 'plugins'
+$repo = Split-Path $PSScriptRoot -Parent
+$build = Join-Path $repo 'plugins'
 $derivative = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Derivative'
 $install = Join-Path $derivative 'Plugins\td-native-inference'
 $stash = Join-Path $derivative 'td-native-inference.disabled'
 $aside = Join-Path $derivative 'td-native-inference.release-test-aside'
-$repo = Split-Path $PSScriptRoot -Parent
+
+# What the release zip puts in td-native-inference\ (scripts/release.py reads the same map): repo path -> path in
+# the install folder. The binaries are the plugins\ entries.
+$map = (Get-Content -Raw (Join-Path $repo 'release-manifest.json') | ConvertFrom-Json).map
+$installed = [ordered]@{}
+foreach ($entry in $map.PSObject.Properties) {
+	if ($entry.Value -like 'td-native-inference/*') {
+		$installed[$entry.Name] = $entry.Value.Substring('td-native-inference/'.Length)
+	}
+}
+$binaries = @($installed.Keys | Where-Object { $_ -like 'plugins/*' } | ForEach-Object { $installed[$_] })
 
 function Show-Folder([string] $label, [string] $dir) {
 	$present = @($binaries | Where-Object { Test-Path (Join-Path $dir $_) })
@@ -55,8 +65,8 @@ switch ($Mode) {
 		Show-Folder 'installed' $install
 		Show-Folder 'disabled ' $stash
 		Show-Folder 'local    ' $build
-		$installed = @($binaries | Where-Object { Test-Path (Join-Path $install $_) }).Count
-		if ($installed -gt 0) {
+		$present = @($binaries | Where-Object { Test-Path (Join-Path $install $_) }).Count
+		if ($present -gt 0) {
 			Write-Host '[plugins] The dev .toe loads two copies of each OP while both installed and local exist.'
 		}
 	}
@@ -75,15 +85,23 @@ switch ($Mode) {
 	}
 	'install' {
 		Assert-TdClosed
-		$missing = @($binaries | Where-Object { -not (Test-Path (Join-Path $build $_)) })
+		$missing = @($installed.Keys | Where-Object { -not (Test-Path (Join-Path $repo $_)) })
+		$missingBinaries = @($missing | Where-Object { $_ -like 'plugins/*' })
+		if ($missingBinaries.Count -gt 0) {
+			throw "Local build is missing: $($missingBinaries -join ', ') (build the plugins first)"
+		}
+		$copied = 0
+		foreach ($source in $installed.Keys) {
+			if ($missing -contains $source) { continue }
+			$target = Join-Path $install $installed[$source]
+			New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
+			Copy-Item -Force (Join-Path $repo $source) $target
+			$copied++
+		}
+		Write-Host "[plugins] Installed $copied files (binaries, model manifest, bundled models) into $install."
 		if ($missing.Count -gt 0) {
-			throw "Local build is missing: $($missing -join ', ') (in $build)"
+			Write-Host "[plugins] Not in this repo, so not installed (the release zip has them): $($missing -join ', ')"
 		}
-		New-Item -ItemType Directory -Force $install | Out-Null
-		foreach ($name in $binaries) {
-			Copy-Item -Force (Join-Path $build $name) (Join-Path $install $name)
-		}
-		Write-Host "[plugins] Installed the local build into $install."
 		Write-Host '[plugins] TD will ask to allow the new DLLs on first launch. Open the dev .toe and it loads two copies again: run "dev" first.'
 	}
 	'release' {
