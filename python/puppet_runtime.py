@@ -88,6 +88,34 @@ def _rest_world(fbx, bones):
 			par.mode = mode
 
 
+def flatten_armature(fbx, hips_suffix='Hips'):
+	"""A Blender export puts the skeleton under its armature (a null rotated -90 on X for Z-up, sometimes scaled).
+	The solver needs the Hips as the rig's root, with its rotation in the FBX COMP's space: fold the armature's
+	transform into the Hips' constants and set the armature to identity. Every bone keeps its rest world transform,
+	so the skinned mesh doesn't move. Returns the armature's name, or '' when there was nothing to fold."""
+	hips = next((b for b in _bones(fbx) if b.name.endswith(hips_suffix)), None)
+	parent = _parent_bone(fbx, hips) if hips is not None else None
+	if parent is None:
+		return ''
+	world = _rest_world(fbx, [hips])[hips]
+	ancestors = []
+	node = parent
+	while node is not None:
+		ancestors.append(node)
+		node = _parent_bone(fbx, node)
+	for node in ancestors:
+		for axis, value in (('tx', 0), ('ty', 0), ('tz', 0), ('rx', 0), ('ry', 0), ('rz', 0), ('sx', 1), ('sy', 1), ('sz', 1),
+				('scale', 1)):
+			par = node.par[axis]
+			par.mode = type(par.mode).CONSTANT
+			par.val = value
+	s, r, t = world.decompose()
+	for axis, value in zip(('tx', 'ty', 'tz', 'rx', 'ry', 'rz', 'sx', 'sy', 'sz'), (*t, *r, *s)):
+		hips.par[axis].val = value	# constants: a bound rotation keeps its expression
+	hips.par.scale.val = 1
+	return ' > '.join(n.name for n in ancestors)
+
+
 def _is_mixamo(bones):
 	return any(b.name.endswith('Hips') and 'mixamorig' in b.name for b in bones)
 
@@ -157,7 +185,7 @@ def rest_rows(fbx, mapping=None):
 	bake = []
 	for b in bones:
 		parent = _parent_bone(fbx, b)
-		if parent is not None and (parent.name not in names or mapping.get(b.name, '').endswith('Hips')):
+		if parent is not None and (parent.name not in names or mapping.get(b.name, b.name).endswith('Hips')):
 			bake.append(b)
 	world = _rest_world(fbx, bake) if bake else {}
 	rows = [REST_COLUMNS]
@@ -239,7 +267,10 @@ def meshes(fbx):
 def capture_rest(comp, remap=False):
 	"""Re-read the character's rest pose (and its bone map) into `rest_pose`, the Puppet CHOP's rig."""
 	fbx = comp.op('fbx')
+	folded = flatten_armature(fbx) if _is_mixamo(_bones(fbx)) else ''
 	mapping, note = mapping_for(fbx, comp.op('mapping'), remap)
+	if folded:
+		note += f' (armature {folded} folded into the Hips)'
 	fill_rest(comp.op('rest_pose'), fbx, mapping)
 	return mapping, note
 

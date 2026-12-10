@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Mixamo Puppet: characters exported from Blender move.** Blender puts the skeleton under its
+  armature node, so the Hips weren't the rig's root and the Puppet CHOP drove no bones (the puppet
+  stood still while the solver cooked). Load Character now folds the armature's transform into the
+  Hips, and the status says so.
+
 ## v0.7.0 (2026-12-01)
 
 - **Models download themselves, and the zip is a third of the size.** Every model over about 20 MB
