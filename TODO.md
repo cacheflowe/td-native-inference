@@ -668,6 +668,14 @@ user, Nov 14). Worth borrowing:
       - coasting, presence, gesture debounce.
 
       Revisit after real-world testing of the scale-relative default.
+- [ ] **ObjectPose: live 6-DoF tracking of a known object** (added Dec 20; plan in
+      [docs/TODO-object-pose.md](docs/TODO-object-pose.md)): any rigid object we have a mesh of,
+      tracked from an RGB-D camera with FoundationPose, all inside TD: OnnxTOP runs the networks,
+      a Render TOP draws the mesh it compares against (no nvdiffrast, no sidecar). Acquire in
+      levels: a calibrated home pose first, then anywhere on a pedestal, then in a hand. Needs
+      OnnxTOP multi-input and a pose mode. First: a head-to-head spike against Point2Pose
+      (model-free, click-started, point tracker + depth) on one recorded clip, plus licences and
+      ONNX export.
 
 ## Housekeeping
 
