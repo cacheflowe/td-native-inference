@@ -69,6 +69,7 @@ in `third_party/onnxruntime` (v1.23.2, MIT). Nothing links against `onnxruntime.
 | ONNX | TensorRT FP16 | Part of the engine cache key |
 | ONNX | Reload Model | Retries after a failure, or reloads in place |
 | ONNX | Scalar Input | Value for a model's extra single-number float input, e.g. RVM's `downsample_ratio` (the model works on the frame scaled by this: 0.25 for HD, 0.5 for SD). Only enabled when the model has one; changing it reloads the model |
+| ONNX | Camera FOV (diagonal) | For a model with a `camera_to_image` input `[B, 3, 3]` float (GNM's GMR head tracker, `models/onnx/gnm/gmr_head_cam_v4_0.onnx`): the source camera's diagonal field of view in degrees, default 60 (GNM's default). Landmark Crops maps those intrinsics into each crop's pixels every run. Only enabled when the model has the input; no reload |
 | ONNX | Reset State | Recurrent and frame-pair models: forget the previous frames (after a cut). Only enabled when the model has state or two image inputs |
 | ONNX | Cut Threshold | Frame-pair models: a frame whose mean difference from the last (the model's input values, 0-1) is above this restarts the pair (a scene change; no flow across it). Moving footage changes up to about 0.04 a frame, a cut 0.1-0.4. 0 = off |
 | ONNX | Unload Model | Frees the model and its GPU memory now; Active on at the next cook loads it again |
@@ -276,6 +277,12 @@ radians); outside the image the edge pixels repeat, like MediaPipe's ImageToTens
 with at most 4096 values per crop goes to the Info DAT raw (`o{k}_{i}`: value i of output k), one row
 per crop, for decoding elsewhere. A Python prototype of Holistic drove its models this way before
 the Holistic mode above replaced it.
+
+A model with a `camera_to_image` input gets, per crop, GNM's pinhole intrinsics for the source image
+(focal = diagonal / (2 tan(FOV / 2)), principal point at the center, pixels top-down) mapped into the
+crop: `K_crop = S K`, where `S` inverts the crop sampling (center, size and `roi_angle`), as
+`PinholeIntrinsics.crop` does in GNM. GMR uses it to separate face shape from distance, and its
+translation output then lands in the source camera's space.
 
 ### Outputs
 

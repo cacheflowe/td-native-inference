@@ -168,6 +168,10 @@ void OnnxEngine::release(const std::function<void(const char*)>& trace)
 	if (myScalarDevice)
 		cudaFree(myScalarDevice);
 	myScalarDevice = nullptr;
+	if (myCameraDevice)
+		cudaFree(myCameraDevice);
+	myCameraDevice = nullptr;
+	myCameraBatch = 0;
 	step("session");
 	mySession.reset();
 	step("device buffers");
@@ -363,8 +367,30 @@ bool OnnxEngine::load(const EngineConfig& cfg, std::string& err)
 					myStates.push_back(std::move(link));
 					continue;
 				}
+				const std::vector<int64_t> extraShape = extra.GetShape();
+				if (!myCameraDevice && slot.name == "camera_to_image" && type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT &&
+					extraShape.size() == 3 && extraShape[1] == 3 && extraShape[2] == 3)
+				{
+					const int b = extraShape[0] > 0 ? (int)extraShape[0] : (cfg.batch > 0 ? cfg.batch : 1);
+					const int64_t camShape[3] = { b, 3, 3 };
+					std::vector<float> eye((size_t)b * 9, 0.f);
+					for (int k = 0; k < b; k++)
+						eye[k * 9] = eye[k * 9 + 4] = eye[k * 9 + 8] = 1.f;
+					if (cudaMalloc(&myCameraDevice, eye.size() * sizeof(float)) != cudaSuccess)
+					{
+						myCameraDevice = nullptr;
+						err = "cudaMalloc failed for input '" + slot.name + "'";
+						return false;
+					}
+					cudaMemcpy(myCameraDevice, eye.data(), eye.size() * sizeof(float), cudaMemcpyHostToDevice);
+					myCameraBatch = b;
+					myInputValues.emplace_back(Ort::Value::CreateTensor(*myCudaMem, myCameraDevice,
+						eye.size() * sizeof(float), camShape, 3, type));
+					myBinding->BindInput(slot.name.c_str(), myInputValues.back());
+					continue;
+				}
 				if (!myScalarDevice && type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT &&
-					extra.GetShape() == std::vector<int64_t>{ 1 })
+					extraShape == std::vector<int64_t>{ 1 })
 				{
 					const int64_t scalarShape[1] = { 1 };
 					if (cudaMalloc(&myScalarDevice, sizeof(float)) != cudaSuccess)

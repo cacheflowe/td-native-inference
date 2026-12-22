@@ -91,6 +91,12 @@ public:
 	// image input(s) only.
 	bool hasState() const { return !myStates.empty(); }
 	bool hasScalarInput() const { return myScalarDevice != nullptr; }
+	// A float input named camera_to_image, [B, 3, 3] (GNM's GMR head tracker): per-crop pinhole
+	// intrinsics in crop pixels. The caller fills cameraDevice() (B row-major 3x3) before each run;
+	// it starts as the identity. Not listed in inputs().
+	bool hasCameraInput() const { return myCameraDevice != nullptr; }
+	float* cameraDevice() const { return myCameraDevice; }
+	int cameraBatch() const { return myCameraBatch; }
 	// Back to the zero state (a scene cut, or a fresh subject). Not while run() is in flight on
 	// another thread.
 	void resetState();
@@ -115,6 +121,8 @@ private:
 	EngineConfig					myConfig;
 	std::vector<StateLink>			myStates;
 	void*							myScalarDevice = nullptr;
+	float*							myCameraDevice = nullptr;
+	int								myCameraBatch = 0;
 	std::string						myProviderDesc;
 	std::unique_ptr<Ort::Session>	mySession;
 	std::unique_ptr<Ort::IoBinding>	myBinding;

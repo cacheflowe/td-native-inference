@@ -147,6 +147,7 @@ private:
 	};
 	static constexpr int		kMaxBatch = 64;
 	std::vector<CropBox>		myCropBoxes;
+	std::vector<float>			myCamHost;		// camera_to_image staging (Landmark Crops)
 	std::vector<std::string>	myCropIds;
 	CropBox*					myDevCropBoxes = nullptr;	// kMaxBatch
 	float*						myHostLogits = nullptr;		// pinned
@@ -177,6 +178,8 @@ private:
 	std::vector<LandmarkRow>				myLandmarks;
 	std::vector<std::pair<int, int>>		myLmOutputs;
 	bool									myLandmarkMode = false;
+	bool		uploadCropCameras(OnnxEngine& engine, int start, int count, int srcW, int srcH, float fovDeg,
+					std::string& err);
 	bool		runLandmarkCrops(OnnxEngine& engine, int start, int count, std::string& err);
 
 	// Holistic mode: the pose model (myEngine) plus myCompanions = hand ROI refinement, hand

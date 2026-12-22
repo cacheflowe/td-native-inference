@@ -879,6 +879,7 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 		waitHolisticIdle();
 	cudaStream_t ioStream = holoAsync ? myIoStream : myStream;
 	const float scalarInput = (float)inputs->getParDouble("Scalarinput");
+	const float cameraFov = (float)inputs->getParDouble("Camerafov");	// read here: no OP_Inputs after beginCUDAOperations
 
 	inputs->enablePar("Fp16", provider != OrtProvider::CUDA);
 	inputs->enablePar("Cachefolder", provider != OrtProvider::CUDA);
@@ -908,6 +909,7 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 	inputs->enablePar("Rawinvert", mode == ModeRaw && rawOpt.minMax);
 	inputs->enablePar("Waitforresult", mode != ModeRaw && mode != ModeOcr);
 	inputs->enablePar("Scalarinput", myEngine && myEngine->hasScalarInput());
+	inputs->enablePar("Camerafov", myEngine && myEngine->hasCameraInput());
 	inputs->enablePar("Resetstate", myEngine && (myEngine->hasState() || myEngine->inputs().size() == 2));
 	inputs->enablePar("Cutthreshold", myEngine && myEngine->inputs().size() == 2);
 	const float cutThreshold = (float)inputs->getParDouble("Cutthreshold");
@@ -1443,6 +1445,12 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 			if (ce != cudaSuccess)
 			{
 				myError = std::string("Crop kernel failed: ") + cudaGetErrorString(ce);
+				ok = false;
+			}
+			else if (engine->hasCameraInput() &&
+				!uploadCropCameras(*engine, start, m, srcW, srcH, cameraFov, err))
+			{
+				myError = err;
 				ok = false;
 			}
 			else if (!queueRun(true))
@@ -1991,6 +1999,46 @@ void OnnxTOP::stopHolisticWorker()
 	myHoloCv.notify_all();
 	myHoloThread.join();
 	myHoloBusy = false;
+}
+
+// camera_to_image for crops start..start+count-1: GNM's PinholeIntrinsics.from_image_sizes(W, H)
+// (focal = diagonal / (2 tan(fov / 2)), principal point at the image center, pixels top-down)
+// mapped into each crop's pixels, K_crop = S K, where S inverts sampleCrop (Kernels.cu): crop pixel
+// (px, py) samples source c + R(angle) ((px / mw - 0.5) w, (py / mh - 0.5) h).
+bool OnnxTOP::uploadCropCameras(OnnxEngine& engine, int start, int count, int srcW, int srcH, float fovDeg,
+	std::string& err)
+{
+	const int B = engine.cameraBatch();
+	myCamHost.assign((size_t)B * 9, 0.f);
+	const double f = std::hypot((double)srcW, (double)srcH) / (2.0 * std::tan(0.5 * fovDeg * 3.14159265358979 / 180.0));
+	const double K[3][3] = { { f, 0, srcW * 0.5 }, { 0, f, srcH * 0.5 }, { 0, 0, 1 } };
+	for (int k = 0; k < B; k++)
+	{
+		float* out = &myCamHost[(size_t)k * 9];
+		if (k >= count || start + k >= (int)myCropBoxes.size())
+		{
+			out[0] = out[4] = out[8] = 1.f;
+			continue;
+		}
+		const CropBox& b = myCropBoxes[start + k];
+		const double w = b.x2 - b.x1, h = b.y2 - b.y1, cx = (b.x1 + b.x2) * 0.5, cy = (b.y1 + b.y2) * 0.5;
+		const double ax = myModelW / w, ay = myModelH / h, c = b.cosA, s = b.sinA;
+		const double S[3][3] = {
+			{ ax * c, ax * s, myModelW * 0.5 - ax * (c * cx + s * cy) },
+			{ -ay * s, ay * c, myModelH * 0.5 - ay * (-s * cx + c * cy) },
+			{ 0, 0, 1 } };
+		for (int r = 0; r < 3; r++)
+			for (int col = 0; col < 3; col++)
+				out[r * 3 + col] = (float)(S[r][0] * K[0][col] + S[r][1] * K[1][col] + S[r][2] * K[2][col]);
+	}
+	cudaError_t ce = cudaMemcpyAsync(engine.cameraDevice(), myCamHost.data(), myCamHost.size() * sizeof(float),
+		cudaMemcpyHostToDevice, myStream);
+	if (ce != cudaSuccess)
+	{
+		err = std::string("camera_to_image upload failed: ") + cudaGetErrorString(ce);
+		return false;
+	}
+	return true;
 }
 
 bool OnnxTOP::runLandmarkCrops(OnnxEngine& engine, int start, int count, std::string& err)
@@ -2544,6 +2592,18 @@ void OnnxTOP::setupParameters(OP_ParameterManager* manager, void*)
 		np.clampMins[0] = true;
 		np.help = "Value for a model's extra single-number input (RVM's downsample_ratio: the model works on the frame "
 			"scaled by this, e.g. 0.25 for HD, 0.5 for SD). Changing it reloads the model.";
+		check(manager->appendFloat(np));
+	}
+	{
+		OP_NumericParameter np("Camerafov");
+		np.label = "Camera FOV (diagonal)";
+		np.page = "ONNX";
+		np.defaultValues[0] = 60.0;
+		np.minValues[0] = np.minSliders[0] = 10.0;
+		np.maxValues[0] = np.maxSliders[0] = 150.0;
+		np.clampMins[0] = np.clampMaxes[0] = true;
+		np.help = "For models with a camera_to_image input (GNM's GMR head tracker): the source camera's diagonal field "
+			"of view in degrees (GNM's default 60). Each crop gets these intrinsics mapped into its own pixels.";
 		check(manager->appendFloat(np));
 	}
 	{
