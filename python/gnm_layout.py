@@ -10,9 +10,9 @@ GAP, BOX_GAP, PAD, TITLE = 24, 70, 30, 60
 SECTIONS = [
 	[('1  Camera', 'video holds the last frames and shows the one the head was solved for; video_full is it at output size', [
 		['still', 'src'],
-		['cam_in', 'video', 'video_full'],
+		['video', 'video_full'],
 		['still_info', 'soft', 'env'],
-		['cam_info', 'view_size']]),
+		['view_size']]),
 	('2  Tracking', 'MediaPipe finds the face, roi crops it, GMR (head) and GLR (729 landmarks) run in the background', [
 		['face', 'face_tracks', 'roi'],
 		['gmr', 'gmr_info', 'gmr_stats'],

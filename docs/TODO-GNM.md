@@ -21,8 +21,8 @@ Built and tested on clips only (docs/GNM.md, The face filter). Left:
 
 ## To test at the desk
 
-1. Open the dev project, turn **`cam_in` Active on** (it was off: every test today ran on one frozen
-   frame) and set `src` to 1.
+1. Open the dev project, set `/project1/VideoSource`'s **Source** to camera (every test so far ran on
+   one frozen frame).
 2. Watch the frame rate: the dev project ran at 20 fps (cook rate 60) and nothing in `/project1/GNM`
    explains it (top cook ~1.5 ms). Check with the other labs / demos off.
 3. **Overlay:** the head should sit on the face and follow turns and distance. Check scale at near / far.

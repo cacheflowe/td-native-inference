@@ -2,7 +2,7 @@
 # face filter as one tox to drop into any project. The network is the GNM lab's, built by the same two scripts
 # (build_gnm.py, build_face_elements.py), so improve it there and run this again; a change made by hand in the
 # demo is lost. What the demo adds:
-#   an input: the camera wired in, or with nothing wired a webcam of its own (Camera page)
+#   an input: the camera, wired in
 #   its own copy of the python in local/modules (synced to python/ here, plain text in the exported tox)
 #   Active / Active On Start, and the models downloading themselves (python/model_download.py)
 # STEP picks one: 'quiesce' (an older demo is there), 'build', 'export', some frames apart.
@@ -27,47 +27,12 @@ MODELS = ['gmr_head_cam_v4_0.onnx', 'glr_head_small_v4_0.onnx', 'glr_head_small_
 	'gnm_head_template.obj', 'gnm_face_uv.obj', 'gnm_openxr_expressions.npz', 'gnm_openxr_tongue.npz']
 
 DEMO_BOXES = [[
-	('Start, camera and model download', '', [
-		['start_state', 'camera_start', 'camera_again', 'model_start', 'model_download', 'model_manifest'],
+	('Start and model download', '', [
+		['start_state', 'model_start', 'model_download', 'model_manifest'],
 		['download_exec', 'model_ready', 'inference_stats', 'component', 'local']]),
 	('The node\'s card', '', [
 		['icon', 'card_state', 'dl_panel', 'dl_accent', 'dl_title', 'dl_detail'],
 		['dl_bar_back', 'dl_bar', 'dl_card', 'viewer_switch']])]]
-
-CAMERA = '''# The demo's own webcam, used while nothing is wired into the demo. The first time it runs: the first camera, at the
-# largest format up to 1080p that runs at about 30 fps. A camera or format chosen by hand is left alone.
-import re
-
-def onStart():
-	pick()
-
-def onCreate():
-	run('args[0].module.pick()', me, delayFrames=5)
-
-def pick(tries=60):
-	cam = parent().op('cam_in')
-	if cam.par.device.eval() and parent().par.Cameraformat.eval() and not parent().fetch('camera_picking', False):
-		return
-	parent().store('camera_picking', True)
-	if not cam.par.device.eval() and cam.par.device.menuNames:
-		cam.par.device = cam.par.device.menuNames[0]
-	names = cam.par.signalformat.menuNames if cam.par.active.eval() else []  # a camera lists them once it's open
-	if names:
-		cam.par.signalformat = best(names) or cam.par.signalformat.eval()
-		parent().unstore('camera_picking')
-	elif tries > 0:
-		run('args[0].module.pick(args[1])', me, tries - 1, delayFrames=30)
-	else:
-		parent().unstore('camera_picking')
-
-def best(names):
-	found = []
-	for name in names:
-		m = re.match(r'f(\\d+)x(\\d+)p-([\\d.]+)hz', name)
-		if m and int(m[2]) <= 1080 and 24 <= float(m[3]) <= 61:
-			found.append((int(m[1]) * int(m[2]), -float(m[3]), name))
-	return max(found)[2] if found else None
-'''
 
 READY = '''# The model files arrived: load what was waiting for them.
 def onValueChange(par, prev):
@@ -105,10 +70,6 @@ def build():
 	active.val = active.default = False
 	active.help = 'Runs the face tracking. Off: the camera passes through, and the models leave GPU memory after 30 s.'
 	wrapper_builder._add_start_state(demo, page)
-	for name, label, target in (('Camera', 'Camera (Nothing Wired In)', 'device'), ('Cameraformat', 'Camera Format', 'signalformat')):
-		p = page.appendMenu(name, label=label)[0]
-		p.menuSource = f"op('./cam_in').par.{target}"
-		p.bindExpr = f"op('./cam_in').par.{target}"
 
 	# modules the scripts import: found here before the project's python path
 	modules = demo.create(baseCOMP, 'local').create(baseCOMP, 'modules')
@@ -118,24 +79,10 @@ def build():
 	source = demo.create(inTOP, 'still')  # the lab's test image has this place
 	source.par.label = 'camera'
 	demo.create(infoCHOP, 'still_info').par.op.expr = 'mod.gnm_runtime.feeding(parent())'
-	cam = demo.create(videodeviceinTOP, 'cam_in')
-	cam.par.device = cam.par.signalformat = ''
 	run_script('build_gnm.py', demo.path)
 	run_script('build_face_elements.py', demo.path)
 
-	src = demo.op('src')
-	src.par.index.expr = '(absTime.frame, 0 if parent().inputConnectors[0].connections else 1)[1]'  # wiring alone doesn't cook it
-	cam.par.active.expr = "parent().par.Active and op('src').par.index > 0.5"
 	demo.op('face').par.Active.expr = 'parent().par.Active'
-	picker = demo.create(executeDAT, 'camera_start')
-	picker.par.start = picker.par.create = True
-	picker.text = CAMERA
-	again = demo.create(parameterexecuteDAT, 'camera_again')  # Active turned on later
-	again.par.op = '..'
-	again.par.pars = 'Active'
-	again.par.valuechange, again.par.onpulse = True, False
-	again.text = "def onValueChange(par, prev):\n\tif par.eval():\n\t\tparent().op('camera_start').module.pick()\n"
-
 	wrapper_builder._synced_dat(demo, 'component', 'python/wrapper_runtime.py')
 	demo.create(infoCHOP, 'inference_stats').par.op = demo.op('gmr')
 	spec = {'name': NAME, 'preset': {m: f'models/onnx/gnm/{m}' for m in MODELS}}

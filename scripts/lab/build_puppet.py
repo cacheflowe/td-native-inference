@@ -1,14 +1,14 @@
 """Puppeteer lab for /project1/PuppetLab (POST to the bridge's /run). Two separate paths:
-	body: clip / dancer / webcam -> source -> MediaPipe Holistic GPU or CPU (Body Tracker; world
+	body: video_in -> source -> MediaPipe Holistic GPU or CPU (Body Tracker; world
 	      landmarks, its hands also drive the fingers) -> solver -> rotations -> the Mixamo
 	      character's bones (assets/models/y-bot.fbx)
-	hand: a close-up hand clip / webcam -> hand_source -> MediaPipe Hands -> hand_solver
+	hand: video_in -> hand_source -> MediaPipe Hands -> hand_solver
 	      -> hand_rotations -> a rigged hand's bones (assets/models/hand/handRig_02.fbx)
 Each path's solver is the Puppet CHOP (cpp/Puppet), with the lab's Smoothing settings; its rig
 comes from `rest_pose`.
 Models and media aren't committed (their licenses allow use, not redistribution).
 
-The lab COMP's Puppet page drives both: Body Source and Hand Input pick the videos; Placement
+The lab COMP's Puppet page drives both: /project1/VideoSource picks the video; Placement
 (Center: each model on its own stage; Over Image: rendered over its video by a camera matching
 the image, root_tx/ty/tz from the solvers) with an Image FOV per path; Tracked Hand. The output
 has its own output, body_out and hand_out: the tracked video over the puppet.
@@ -39,16 +39,13 @@ HAND_ROW = 4	# the hand band's main row
 BODY_FBX = 'assets/models/y-bot.fbx'
 HAND_FBX = 'assets/models/hand/handRig_02.fbx'
 HAND_MAPS = {'hand_color': 'hand_Co.jpeg', 'hand_normal': 'hand_No.png', 'hand_spec': 'hand_Sp.jpeg'}
-CLIPS = [('clip', 'media/shacarri.mp4'), ('dancer', 'media/dancer.mp4')]
-HAND_CLIP = 'media/hands.mp4'
-WEBCAM = '/project1/videodevin1'
 # Network boxes, drawn by the caller through /annotate: title -> node names.
 GROUPS = {
-	'Body source': ['clip', 'dancer', 'webcam', 'source'],
+	'Body source': ['video_in', 'source'],
 	'Body tracking': ['holistic', 'holistic_gpu', 'overlay_cpu', 'overlay_gpu', 'overlay'],
 	'Body puppet: Mixamo character': ['tracks', 'rest_pose', 'solver', 'rotations', 'ybot', 'camera', 'light',
 		'camera_image', 'render', 'mirror', 'image', 'over_body', 'body_stage', 'body_fit_tracking', 'body_fit_puppet', 'body_view', 'body_out', 'out1'],
-	'Hand source': ['hand_clip', 'hand_webcam', 'hand_source'],
+	'Hand source': ['hand_source'],
 	'Hand tracking': ['hands', 'hand_overlay'],
 	'Hand puppet': ['hand_tracks', 'hand_rest_pose', 'hand_solver', 'hand_rotations', 'hand', 'hand_camera',
 		'hand_light', 'hand_camera_image', 'render_hand', 'hand_mirror', 'hand_image', 'over_hand', 'hand_stage',
@@ -88,8 +85,6 @@ def wire(o, *inputs):
 kept = {p.name: p.eval() for p in lab.customPars}
 lab.destroyCustomPars()
 page = lab.appendCustomPage('Puppet')
-src = page.appendMenu('Source', label='Body Source')[0]
-src.menuNames, src.menuLabels = [n for n, _ in CLIPS] + ['webcam'], ['Clip', 'Dancer', 'Webcam']
 pl = page.appendMenu('Placement', label='Placement')[0]
 pl.menuNames, pl.menuLabels = ['center', 'image'], ['Center', 'Over Image']
 pl.default = 'image'
@@ -97,8 +92,6 @@ pl.help = 'Center: each puppet on its own stage. Over Image: drawn over its vide
 fov = page.appendFloat('Fov', label='Body Image FOV')[0]
 fov.default, fov.normMin, fov.normMax = 50.0, 20.0, 90.0
 fov.help = 'Horizontal field of view assumed for the body video\'s camera (Over Image).'
-hi = page.appendMenu('Handinput', label='Hand Input')[0]
-hi.menuNames, hi.menuLabels = ['clip', 'webcam'], ['Hand Clip', 'Webcam']
 hfov = page.appendFloat('Handfov', label='Hand Image FOV')[0]
 hfov.default, hfov.normMin, hfov.normMax = 50.0, 20.0, 90.0
 hfov.help = 'Horizontal field of view assumed for the hand video\'s camera (Over Image).'
@@ -116,7 +109,7 @@ for name, label, default, lo, hi, text in puppet_builder.SMOOTHING:
 for name, label, text in puppet_builder.SMOOTHING_TOGGLES:
 	t = smoothing.appendToggle(name, label=label)[0]
 	t.default, t.help = True, text
-for name, default in (('Source', 'dancer'), ('Placement', 'image'), ('Fov', 50.0), ('Handinput', 'clip'),
+for name, default in (('Placement', 'image'), ('Fov', 50.0), 
 		('Handfov', 50.0), ('Hand', 'any'), ('Bodytracker', 'holistic_gpu'),
 		*[(s[0], s[2]) for s in puppet_builder.SMOOTHING], *[(t[0], True) for t in puppet_builder.SMOOTHING_TOGGLES]):
 	try:
@@ -263,12 +256,8 @@ def lab_output(name, top, row):
 
 
 # ---------------------------------------------------------------- body path (top band)
-for i, (name, file) in enumerate(CLIPS):
-	node(moviefileinTOP, name, 0, i - 0.5).par.file = file
-webcam = node(selectTOP, 'webcam', 0, len(CLIPS) - 0.5)
-webcam.par.top = WEBCAM
-source = wire(node(switchTOP, 'source', 1, 0.5), *[lab.op(n) for n, _ in CLIPS], webcam)
-expr(source.par.index, P + 'Source.menuIndex')
+video = node(inTOP, 'video_in', 0, 0.5)	# /project1/VideoSource
+source = wire(node(nullTOP, 'source', 1, 0.5), video)
 holistic, holistic_out = tracker('MediaPipeHolistic.tox', 'holistic', 2, 0, source)
 holistic_gpu, holistic_gpu_out = tracker('MediaPipeHolisticGPU.tox', 'holistic_gpu', 2, 1.2, source)
 overlay_cpu = wire(node(overTOP, 'overlay_cpu', 1.4, -1.2), holistic_out['debug'], holistic_out['passthrough'])
@@ -289,12 +278,7 @@ lab_output('out1', output('body_', overlay, body_stage, 0), 0)
 
 # ---------------------------------------------------------------- hand path (bottom band)
 H = HAND_ROW
-hand_clip = node(moviefileinTOP, 'hand_clip', 0, H - 0.5)
-hand_clip.par.file = HAND_CLIP
-hand_webcam = node(selectTOP, 'hand_webcam', 0, H + 0.5)
-hand_webcam.par.top = WEBCAM
-hand_source = wire(node(switchTOP, 'hand_source', 1, H), hand_clip, hand_webcam)
-expr(hand_source.par.index, P + 'Handinput.menuIndex')
+hand_source = wire(node(nullTOP, 'hand_source', 1, H), video)
 hands, hands_out = tracker('MediaPipeHands.tox', 'hands', 2, H, hand_source)
 hands.par.Active.mode = ParMode.CONSTANT
 hands.par.Active = True

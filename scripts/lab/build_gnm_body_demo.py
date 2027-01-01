@@ -13,7 +13,6 @@ from pathlib import Path
 
 HOME = globals().get('HOME') or '/project1/Demos'
 NAME = 'GNMBodyDemo'
-CLIP = 'media/dancer.mp4'
 
 python_dir = (Path(project.folder) / 'python').as_posix()
 if python_dir not in sys.path:
@@ -43,7 +42,6 @@ def build(home):
 	comp.nodeX, comp.nodeY = position
 	page = comp.appendCustomPage('Demo')
 	wrapper_builder._page_par(page, 'Toggle', 'Active', 'Active', False, 'Loads and runs the tracking models.')
-	wrapper_builder._page_par(page, 'File', 'Clip', 'Test Clip', CLIP, 'Played while nothing is wired into the input.')
 	wrapper_builder._page_par(page, 'Float', 'Fov', 'Camera FOV', 50.0, "The camera's horizontal field of view.", 20.0, 90.0)
 	wrapper_builder._page_par(page, 'Float', 'Uprightfix', 'Upright Fix (deg)', 10.0, 'Takes forward lean off the torso.', -10.0, 35.0)
 	status = page.appendStr('Modelstatus', label='Model Status')[0]
@@ -59,13 +57,9 @@ def build(home):
 		node.nodeX, node.nodeY = x, y
 		return node
 
-	clip = make(moviefileinTOP, 'clip', 0, -150)
-	clip.par.file.expr = 'parent().par.Clip'
 	camera = make(inTOP, 'in_camera', 0, 0)
-	source = make(switchTOP, 'source', 200, 0)
-	source.inputConnectors[0].connect(clip)
-	source.inputConnectors[1].connect(camera)
-	source.par.index.expr = 'len(parent().inputConnectors[0].connections) > 0'
+	source = make(nullTOP, 'source', 200, 0)
+	source.inputConnectors[0].connect(camera)
 
 	def tox(path, x, y):
 		node = comp.loadTox(f'{project.folder}/{path}')

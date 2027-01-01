@@ -437,16 +437,9 @@ def custom_pars():
 
 
 def ensure_tracking():
-	still = G.op('still') or G.create(moviefileinTOP, 'still')
-	if still.OPType == 'moviefileinTOP' and not still.par.file.eval():
-		still.par.file = 'docs/images/sources/face.jpg'
-	cam = G.op('cam_in')
-	if cam is None:
-		cam = G.create(videodeviceinTOP, 'cam_in')
-		cam.par.active = False  # switch src to 1 and turn this on for the webcam
+	still = G.op('still') or G.create(inTOP, 'still')  # /project1/VideoSource is wired in: no clip or camera in here
 	src = G.op('src') or G.create(switchTOP, 'src')
 	src.inputConnectors[0].connect(still)
-	src.inputConnectors[1].connect(cam)
 	face = G.op('face')
 	if face is None:
 		face = G.loadTox('tox/MediaPipeFace.tox')
@@ -459,9 +452,8 @@ def ensure_tracking():
 	roi.inputConnectors[0].disconnect()  # read on demand, or MediaPipe would run every frame
 	tracks = G.op('face_tracks') or G.create(nullDAT, 'face_tracks')
 	tracks.inputConnectors[0].connect(face.outputConnectors[2])
-	for n, o in (('cam_info', cam), ('still_info', still)):
-		if G.op(n) is None:
-			G.create(infoCHOP, n).par.op = o
+	if G.op('still_info') is None:
+		G.create(infoCHOP, 'still_info').par.op.expr = 'mod.gnm_runtime.feeding(parent())'
 	gmr = G.op('gmr')
 	if gmr is None:
 		gmr = G.create('OnnxTOP', 'gmr')

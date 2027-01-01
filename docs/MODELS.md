@@ -727,7 +727,7 @@ by themselves the first time.
 ### FaceFilterDemo (`demos/FaceFilterDemo.tox`)
 
 A face filter: Google's GMR and GLR models hold a 3D head (GNM Head) on one face, and AR elements are drawn on it.
-Wire a camera in, or leave the input empty and pick a webcam on the **Demo** page. The output is always **Output
+Wire a camera in. The output is always **Output
 Resolution** (1920 x 1080); a smaller camera is scaled up. Drop it in and it starts; the first time it downloads its
 models (2 GB), then TensorRT builds an engine for a few minutes while it runs slower.
 

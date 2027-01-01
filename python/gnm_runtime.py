@@ -182,7 +182,7 @@ GLR_HISTORY = 8
 
 def frame_id(comp):
 	"""Changes when the source shows a new image, so a 30 fps camera isn't tracked 60 times a second."""
-	info = comp.op('cam_info' if float(comp.op('src').par.index) >= 0.5 else 'still_info')
+	info = comp.op('still_info')
 	length, index, shown = info['length'], info['true_index'], info['frames_displayed']
 	if index is not None and length is not None:  # a Movie File In
 		if length.eval() > 1:
