@@ -166,8 +166,8 @@ def build():
 	for name, (x, y) in grid.items():
 		demo.op(name).nodeX, demo.op(name).nodeY = x, y
 	wrapper_builder._restore_wires(demo, inputs, outputs)
-	if not demo.inputs and op(PARENT).op('camera') is not None:
-		demo.inputConnectors[0].connect(op(PARENT).op('camera'))
+	if not demo.inputs and op(PARENT).op('video_PersonSplitDemo') is not None:
+		demo.inputConnectors[0].connect(op(PARENT).op('video_PersonSplitDemo'))
 	return demo
 
 

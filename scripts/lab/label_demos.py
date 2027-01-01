@@ -29,9 +29,18 @@ GROUPS = {	# title: {demo: (what it does, input)}; a demo's own source nodes sit
 	},
 }
 SOURCES = {	# nodes beside a demo, moved into its box: name -> (column, row)
-	'DepthCleanDemo': {'rs_options': (0, 1), 'rs_options_chop': (1, 1), 'realsense_rgb': (0, 0), 'realsense_depth': (1, 0)},
+	'DepthCleanDemo': {'realsense_rgb': (0, 0), 'realsense_depth': (1, 1), 'rs_options': (3, 0), 'rs_options_chop': (3, 1)},
 	'DepthParallaxDemo': {'sample_xy': (0, 0), 'sample_xy_out': (1, 0), 'null4': (3, 0)},
 	'FlowFlowed': {'null2': (1, 0), 'displace2': (3, 0)},
+}
+# The shared video (/project1/VideoSource) reaches each of these through its own Select TOP in its box, not a wire across the
+# network. The Select stays beside the demo, never inside: its path would break the exported tox.
+# name -> (input to feed, other nodes beside it that take the same video: {node: input})
+VIDEO = '/project1/VideoSource/out1'
+VIDEO_INPUTS = {
+	'BodyProjectionDemo': (0, {'comp1': 0}), 'PersonSplitDemo': (0, {}), 'GNMBodyDemo': (0, {}), 'FaceFilterDemo': (0, {}),
+	'RelightDemo': (0, {}), 'DepthCleanDemo': (0, {}), 'FlowFlowed': (0, {'null2': 0}),
+	'ProjectorMap': (0, {}), 'LatencyLoop': (0, {}),
 }
 COMPONENTS = {	# grouped by what they need from the library; none holds a model. title: {component: (what it does, takes)}
 	'Pose joints': {
@@ -100,6 +109,19 @@ def built_with(comp):
 	return [f'{title} x{counts[kind]}' if counts[kind] > 1 else title for kind, title in BUILT_WITH.items() if counts[kind]]
 
 
+def video(home, name, x, y):
+	"""The demo's own Select of the shared video, wired in unless something else already feeds that input."""
+	if name not in VIDEO_INPUTS or not op(VIDEO):
+		return
+	index, others = VIDEO_INPUTS[name]
+	select = home.op(f'video_{name}') or home.create(selectTOP, f'video_{name}')
+	select.par.top, select.nodeX, select.nodeY = VIDEO, x, y
+	for node, slot in [(home.op(name), index)] + [(home.op(n), i) for n, i in others.items() if home.op(n)]:
+		wired = node.inputConnectors[slot].connections
+		if not wired or wired[0].owner == home.op('camera'):
+			node.inputConnectors[slot].connect(select)
+
+
 def label(home, groups, sources, components=False):
 	report, used, column = {}, set(), 0
 	for group, demos in groups.items():
@@ -120,6 +142,7 @@ def label(home, groups, sources, components=False):
 			box(home, f'label_{name}', name, body, x, top - BOX_H, BOX_W, BOX_H, COLORS[group], (36, 16))
 			used.add(f'label_{name}')
 			demo.nodeX, demo.nodeY = x + 370, top - BOX_H + 120
+			video(home, name, x + (30 if name == 'FlowFlowed' else 200), top - BOX_H + 140)
 			for node, (c, r) in sources.get(name, {}).items():
 				if home.op(node):
 					home.op(node).nodeX, home.op(node).nodeY = x + 30 + c * 170 + (40 if c > 2 else 0), top - BOX_H + 140 - r * 120
@@ -127,8 +150,6 @@ def label(home, groups, sources, components=False):
 	for old in home.findChildren(type=annotateCOMP, depth=1):
 		if old.name.startswith('label_') and old.name not in used:
 			old.destroy()
-	if home.op('camera'):
-		home.op('camera').nodeX, home.op('camera').nodeY = -300, -200
 	known = {name for demos in groups.values() for name in demos}
 	report['unlabelled'] = [c.name for c in home.findChildren(type=COMP, depth=1) if c.OPType != 'annotateCOMP' and c.name not in known]
 	return report
