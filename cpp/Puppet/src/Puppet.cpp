@@ -477,6 +477,7 @@ bool Solver::cook(const TableView* tracks, const Settings& s) {
 		g17(s.speedCoefficient) + ' ' + g17(s.slopeCutoff) + ' ' + g17(s.twistCutoff) + ' ' + g17(s.twistSpeedCoefficient) +
 		(s.limits ? "L" : "") + (s.relaxUnseen ? "R" : "") + ' ' + g17(s.matchProportions) +
 		(s.footLock ? (s.autoFloor ? "FA" : "F" + g17(s.floorHeight)) + g17(s.lockSpeed) + (s.legIk ? "I" : "") : "") +
+		(s.fix.active() ? "B" + g17(s.fix.lean) + ' ' + g17(s.fix.clavicle) + ' ' + g17(s.fix.headPitch) : "") +
 		g17(s.depthScale) + (s.rotCutoff > 0.0 ? "T" + g17(s.rotCutoff) + g17(s.rotSpeed) + g17(s.rotSlope) : "") + (s.leadMs > 0.0 ? "D" + g17(s.leadMs) : "");
 	if (r.ok && key_ && *key_ == key && !names_.empty()) {
 		solveMs_ = 0.0;
@@ -506,7 +507,7 @@ bool Solver::cook(const TableView* tracks, const Settings& s) {
 					twist_.unseenHands.push_back(mirror ? (side[0] == 'l' ? "right" : "left") : side);
 			}
 		rotations = hand_ ? solve(*rig, r.world, mirror, &positions, hand_->targets, {}, twist)
-						  : solve(*rig, r.world, mirror, &positions, mixamoTargets(s.limits), mixamoBlends(), twist);
+						  : solve(*rig, r.world, mirror, &positions, mixamoTargets(s.limits), mixamoBlends(), twist, &s.fix);
 		if (!hand_) holdFingers(r.world, rotations, mirror);
 		if (s.rotCutoff > 0.0 || s.leadMs > 0.0) {
 			const double dt = (s.time >= 0.0 && rotTime_ >= 0.0) ? s.time - rotTime_ : 1.0 / 30.0;

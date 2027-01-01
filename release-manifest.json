@@ -38,6 +38,7 @@
 		"tox/MediaPipeTextToSpeech.tox",
 		"tox/demos/AudioDemo.tox",
 		"tox/demos/PersonSplitDemo.tox",
+		"tox/demos/RelightDemo.tox",
 		"tox/demos/VisionDemo.tox",
 		"tox/MoveNet.tox",
 		"tox/Yolo26Detect.tox",

@@ -24,13 +24,51 @@ NUM_EXPRESSION = 383
 NUM_IDENTITY = 253
 
 
+_FOUND = {}
+
+
+def _plugin_folders():
+	import glob
+	import os
+	import td
+	try:  # the demo's downloader knows the Documents folder (it can be redirected)
+		import model_download
+		docs = str(model_download._documents())
+	except Exception:
+		docs = os.path.expanduser('~/Documents')
+	base = os.path.join(docs, 'Derivative', 'Plugins')
+	return [os.path.join(td.project.folder, 'Plugins'), base] + sorted(glob.glob(os.path.join(base, '*', '')))
+
+
+def find(path):
+	"""A `models/...` file where the plugins look for theirs: the project's folder, then next to an installed
+	plugin. Missing: the path in the project's folder."""
+	import os
+	try:
+		import td
+	except ImportError:  # the tests run outside TouchDesigner, from the repo
+		return path
+	if os.path.isabs(path):
+		return path
+	near = os.path.join(td.project.folder, path).replace('\\', '/')
+	if os.path.exists(near):
+		return near
+	hit = _FOUND.get(path)
+	if hit is None or not os.path.exists(hit):
+		hit = next((h for h in (os.path.join(d, path).replace('\\', '/') for d in _plugin_folders()) if os.path.exists(h)), None)
+		if hit is None:
+			return near
+		_FOUND[path] = hit
+	return hit
+
+
 def log(msg):
 	print(f'[GNMHead] {msg}')
 
 
 class GNMHead:
 	def __init__(self, path):
-		d = np.load(path)
+		d = np.load(find(path))
 		self.T = d['template_vertex_positions'].astype(np.float32)
 		self.J = d['template_joint_positions'].astype(np.float32)
 		self.I = d['vertex_identity_basis'].astype(np.float32)
@@ -132,4 +170,20 @@ class GNMHead:
 			for v in range(self.V):
 				f.write(f'vt {(v % GRID + 0.5) / GRID:.7f} {(v // GRID + 0.5) / GRID:.7f}\n')
 			for a, b, c in self.tris + 1:
+				f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')
+
+	def write_uv_obj(self, path):
+		"""The skin alone, for layers drawn on the face: P.xy = the painted UVs, so vertices on a UV seam are
+		split, and uv = the vertex's texel in the GRID x GRID textures, which is where it gets its position."""
+		m = (self.groups['skin'][self.tris] > 0.5).all(1)
+		tris, uvs = self.tris[m], self.tri_uvs[m]
+		key = np.concatenate([tris.reshape(-1, 1), np.round(uvs.reshape(-1, 2) * 65536)], 1).astype(np.int64)
+		u, inv = np.unique(key, axis=0, return_inverse=True)
+		with open(path, 'w') as f:
+			f.write('# GNM Head v4 skin; v = painted UV, vt = deformer texel per vertex\n')
+			for v, a, b in u:
+				f.write(f'v {a / 65536:.6f} {b / 65536:.6f} 0\n')
+			for v, a, b in u:
+				f.write(f'vt {(v % GRID + 0.5) / GRID:.7f} {(v // GRID + 0.5) / GRID:.7f}\n')
+			for a, b, c in inv.reshape(-1, 3) + 1:
 				f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')

@@ -43,6 +43,8 @@ import math
 
 import numpy as np
 
+import gnm_head
+
 TONGUE_SHAPES = ['tongue_out', 'tongue_left', 'tongue_right', 'tongue_up', 'tongue_down']
 SOLVED = TONGUE_SHAPES + ['jaw_drop']
 TONGUE_FILE = 'models/onnx/gnm/gnm_openxr_tongue.npz'
@@ -69,7 +71,7 @@ class Prepared:
 		energy = (head.E[:, idx[head_pts], :] ** 2).sum(axis=(0, 2))
 		self.anchors = np.sort(head_pts[np.argsort(energy, kind='stable')[:round(len(head_pts) * anchor_quantile)]])[::anchor_stride]
 		self.all_verts = np.concatenate([self.verts, idx[self.anchors]])
-		z = np.load(path)
+		z = np.load(gnm_head.find(path))
 		names = [str(n) for n in z['names']]
 		basis = z['basis'].astype(np.float32)                                 # (6, V, 3)
 		self.T = np.stack([basis[names.index(s), self.verts] for s in SOLVED], 1)  # (n, 6, 3)
@@ -80,6 +82,7 @@ class Prepared:
 		self.teeth_E = head.E[:, teeth].astype(np.float64).reshape(head.E.shape[0], -1)
 		jaw = basis[names.index('jaw_drop'), teeth].astype(np.float64).ravel()
 		self.teeth_jaw = jaw / (jaw @ jaw)
+		self.jaw_E = self.teeth_E @ self.teeth_jaw                             # (383,)
 		self.W = head.W[:, self.all_verts].T.astype(np.float64)               # (n + anchors, 4)
 
 	def rest(self, head, beta):
@@ -92,13 +95,13 @@ class Prepared:
 			self._key = key
 			self._vb = head.T[v].astype(np.float64) + np.tensordot(b, head.I[:, v].astype(np.float64), axes=1)
 			self._jb = head.J.astype(np.float64) + np.tensordot(b, head.Q.astype(np.float64), axes=1)
-			self._E = head.E[:, v].astype(np.float64)
+			self._E = head.E[:, v[len(self.verts):]].astype(np.float64).reshape(head.E.shape[0], -1)  # anchors only
 		return self._vb, self._jb, self._E
 
 
 def jaw_opening(prep, expression):
 	"""GMR's jaw opening as a jaw_drop weight (from its lower teeth)."""
-	return float(np.asarray(expression, np.float64) @ prep.teeth_E @ prep.teeth_jaw)
+	return float(np.asarray(expression, np.float64) @ prep.jaw_E)
 
 
 def posed(prep, head, beta, expression, rotmats, translation):
@@ -119,11 +122,13 @@ def posed(prep, head, beta, expression, rotmats, translation):
 	jaw0 = jaw_opening(prep, expression)
 	bind = vb.copy()
 	bind[:n] += jaw0 * prep.T[:, 5]
-	bind[n:] += np.tensordot(np.asarray(expression, np.float64), E[:, n:], axes=1)
-	c = np.zeros_like(bind)
-	for j in range(4):
-		c += prep.W[:, j:j + 1] * ((bind - jb[j]) @ Rw[j].T + tw[j])
-	A = np.einsum('nj,jab->nab', prep.W[:n], np.array(Rw))
+	bind[n:] += (np.asarray(expression, np.float64) @ E).reshape(-1, 3)
+	# sum_j w_j (R_j (p - o_j) + t_j) = A p + b, with A and b blended first
+	Rj = np.array(Rw)
+	off = np.array(tw) - np.einsum('jab,jb->ja', Rj, jb)
+	A = (prep.W @ Rj.reshape(4, 9)).reshape(-1, 3, 3)
+	c = np.einsum('nab,nb->na', A, bind) + prep.W @ off
+	A = A[:n]
 	return c, A, jaw0
 
 
@@ -173,6 +178,8 @@ def align(prep, c, focal, cx, cy, xy, sigma, iterations=4, huber=3.0, sigma_floo
 			K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
 			R = (np.eye(3) + math.sin(th) * K + (1 - math.cos(th)) * K @ K) @ R
 		d = d + step[3:]
+		if it < iterations - 1 and th < 1e-4 and np.abs(step[3:]).max() < 2e-5:
+			break  # 0.02 mm: under a tenth of a pixel
 	return R, m + d - R @ m, rms
 
 
@@ -230,4 +237,4 @@ def frame(prep, head, beta, expression, rotmats, translation, focal, cx, cy, xy,
 	R, t, anchor_rms = align(prep, c, focal, cx, cy, xy, sigma)
 	c, A = apply(prep, c, A, R, t)
 	tau, jaw, rms = solve(prep, c, A, focal, cx, cy, xy, sigma, tau0, opts)
-	return tau, jaw0, {'anchor_px': anchor_rms, 'tongue_px': rms, 'jaw_offset': jaw}
+	return tau, jaw0, {'anchor_px': anchor_rms, 'tongue_px': rms, 'jaw_offset': jaw, 'R': R, 't': t}

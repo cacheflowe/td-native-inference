@@ -10,7 +10,7 @@
     rectangle, topmost so the taskbar doesn't show over it.
 
     Run it after the window opens (TD restarts close it; open it again from the demo first). Set the Window
-    COMP to a size of 3840x2160 or larger and feed it a TOP at that resolution (ProjectionRehearsal has a
+    COMP to a size of 3840x2160 or larger and feed it a TOP at that resolution (BodyProjectionDemo has a
     projector_scale upscale in front of its window), because Custom size shows the TOP at native pixels.
 
     .\place_projector_window.ps1                      # the first non-primary monitor

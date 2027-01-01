@@ -39,6 +39,7 @@ Everything not exposed stays preset on the inner nodes.
 """
 
 import json
+import re
 from pathlib import Path
 
 import td	# imported modules don't get TD's globals (project, op)
@@ -1963,6 +1964,67 @@ def export(comp, destination):
 			parameter.mode = mode
 
 
+PERSONAL = re.compile(r'[A-Za-z]:[/\\]+(Users|workspace|Documents)\b', re.I)
+
+
+def personal_paths(comp):
+	"""Parameters and texts holding a path of this machine: nothing published may carry one."""
+	found = []
+	for node in [comp, *comp.findChildren()]:
+		for p in node.pars():
+			if p.isString and p.mode == type(p.mode).CONSTANT and p.name != 'externaltox' and PERSONAL.search(str(p.val)):
+				found.append(f'{node.path}.{p.name}')
+		if node.family == 'DAT' and node.type in ('text', 'table', 'execute', 'parexec') and not node.par.syncfile and PERSONAL.search(node.text):
+			found.append(node.path)
+	return found
+
+
+def _found_meshes(comp):
+	"""Mesh files a component found on this machine (GNMBodyPuppet's): it finds them again when it loads."""
+	return [n for n in comp.findChildren(type=td.fileinSOP) if PERSONAL.search(str(n.par.file.val))]
+
+
+def _strip_characters(comp):
+	"""Empty every imported FBX character: the mesh and its skeleton belong to whoever made them (Mixamo, a client)."""
+	for old in [c for c in comp.findChildren(type=td.fbxCOMP) if c.children]:
+		owner, name, x, y = old.parent(), old.name, old.nodeX, old.nodeY
+		old.destroy()
+		fbx = owner.create('fbxCOMP', name)
+		fbx.nodeX, fbx.nodeY, fbx.viewer = x, y, False
+		for table in ('rest_pose', 'mapping'):
+			if owner.op(table) is not None:
+				owner.op(table).clear()
+		for name in ('Fbxfile', 'Status'):
+			if hasattr(owner.par, name):
+				owner.par[name] = ''
+		if owner.op('render') is not None:
+			owner.op('render').par.geometry = ''
+
+
+def publish(comp, destination):
+	"""export(), for a tox that goes public: without imported characters, and refused if a path of this machine is in it.
+	The cleaning happens in a copy loaded where nothing cooks, so no model starts and the live network isn't touched."""
+	if not any(c.children for c in comp.findChildren(type=td.fbxCOMP)) and not _found_meshes(comp):
+		found = personal_paths(comp)
+		assert not found, f'[WrapperBuilder] {comp.name}: personal paths in {found}'
+		return export(comp, destination)
+	raw = root() / 'build' / 'export' / f'{comp.name}.tox'
+	export(comp, raw)
+	holder = td.op('/project1').create('baseCOMP', '_publish')
+	try:
+		holder.allowCooking = False
+		copy = holder.loadTox(raw.as_posix())
+		_strip_characters(copy)
+		for mesh in _found_meshes(copy):
+			mesh.par.file = ''
+		found = personal_paths(copy)
+		assert not found, f'[WrapperBuilder] {comp.name}: personal paths in {found}'
+		return export(copy, destination)
+	finally:
+		holder.destroy()
+		raw.unlink(missing_ok=True)
+
+
 def demo_wrappers(comp):
 	"""The wrappers inside a hand-built demo (not the ones nested inside another wrapper)."""
 	found = []
@@ -2034,6 +2096,8 @@ def check_export(path):
 		for node in [subject, *subject.findChildren()]:
 			for name in ('syncfile', 'externaltox', 'enableexternaltox'):
 				parameter = getattr(node.par, name, None)
+				if name == 'enableexternaltox' and not (hasattr(node.par, 'externaltox') and node.par.externaltox.eval()):
+					continue	# on without a path: TouchDesigner's own network boxes
 				if parameter is not None and parameter.eval() not in ('', False, None, 0):
 					problems.append(f'{node.path}.{name}={parameter.eval()}')
 			for parameter in node.pars():

@@ -4,6 +4,21 @@ What the lab is, how it's built, its files and the findings behind its defaults:
 This file holds what's left to test and to do. The original brief is at the bottom; the original asset-prep
 brief is [TODO-GNM-asset-prep.md](TODO-GNM-asset-prep.md).
 
+## Face filter: what's left (Dec 21, 2026)
+
+Built and tested on clips only (docs/GNM.md, The face filter). Left:
+- [ ] A live webcam pass: triggers (thresholds on other faces), smoothing, rope tongue feel (it can still fold in the
+      first moments of unrolling), glasses, beards, big turns, a hand over the face.
+- [ ] A project of its own, in a window, and its frame rate there. In the dev project alone: 48-55 fps (GNM.md).
+- [ ] More elements, and hands and hair in front of them: [PLAN-face-filter.md](PLAN-face-filter.md).
+- [ ] Per-frame expression fit to GLR (`expressionTrack.js`): not ported. Snap already brings the lips to about
+      1 px; try it only if snapped mouths look dented.
+- [ ] Head shape fitted in the background and the lens estimate (browser steps 4-5): not ported.
+- [x] A packaged demo tox: `tox/demos/FaceFilterDemo.tox` (Dec 22). GMR, GLR and GNM v4 weights are all Apache-2.0.
+- [ ] **Before a release: upload its 8 model files** (1.97 GB, the `gnm` entry in `models/manifest.json`) to the
+      `models-v1` GitHub release. Until then the demo reports HTTP 404 on a machine without them. Then add the demo and
+      `tox/components/face_elements/*.tox` to `release-manifest.json`.
+
 ## To test at the desk
 
 1. Open the dev project, turn **`cam_in` Active on** (it was off: every test today ran on one frozen
@@ -29,16 +44,9 @@ brief is [TODO-GNM-asset-prep.md](TODO-GNM-asset-prep.md).
   names), for other rigs.
 - GMR as a service for the browser (the web doc's recommended route to likeness): TD posts 253 numbers
   / a person file over a small bridge.
-- GLR face box tracking (next ROI from the previous landmarks) and GLR's constant padding.
 - Package as a public component: model-download entries in `models/manifest.json` /
   `release-manifest.json`, `tox/components/`, icon card, `docs/MODELS.md` section.
 - Optional: GMR-expression-centred PCA basis for the GLR fit (the web session's suggestion).
-- Overlay: apply the tongue fit's rigid alignment (GMR's head onto GLR's anchor points) to the overlay pose
-  too; on tongue-out frames GMR's head floats 25–38 px above the face.
-- ROI from GLR's own points while tracking (GNM's `roi_from_points`, weights 1/variance), MediaPipe only to
-  (re)acquire: MediaPipe drops the face on tongue-out; for now `roi` holds the last box 0.5 s and the tongue holds.
-  The browser already does this: r3f-examples `src/face/glr/glrRoi.js` (crop, tested by `glrRoi.test.mjs`) and
-  `useGlrTracker.js` (the loop).
 - OnnxTOP Landmark Crops: a constant (black) padding option, as GNM's own cropping does (GMR drifts less).
 
 ---

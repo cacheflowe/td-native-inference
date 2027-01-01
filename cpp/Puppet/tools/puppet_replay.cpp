@@ -123,6 +123,7 @@ EXPORT void pup_set_footlock(void* h, int on, int autoFloor, double floor, doubl
 
 EXPORT void pup_set_lead(void* h, double ms) { ((Handle*)h)->extra.leadMs = ms; }
 
+EXPORT void pup_set_fix(void* h, double lean, double clavicle, double headPitch) { ((Handle*)h)->extra.fix = {lean, clavicle, headPitch}; }
 EXPORT void pup_set_depthscale(void* h, double scale) { ((Handle*)h)->extra.depthScale = scale; }
 
 EXPORT void pup_set_rotfilter(void* h, double cutoff, double speed, double slope) {

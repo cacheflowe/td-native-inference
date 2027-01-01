@@ -318,6 +318,67 @@
 					"sha256": "92f194600d98e1d94b1ff6f636d109c0f4ac66f3f6a1803f7a665e93daf78012"
 				}
 			]
+		},
+		{
+			"id": "gnm",
+			"name": "GNM Head v4 with GMR and GLR (Google, converted by this project)",
+			"wrappers": [
+				"FaceFilterDemo"
+			],
+			"license": "Apache-2.0",
+			"bundled": false,
+			"auto": true,
+			"skip_switch": "SkipGnm",
+			"files": [
+				{
+					"path": "onnx/gnm/gmr_head_cam_v4_0.onnx",
+					"size": 1872284757,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gmr_head_cam_v4_0.onnx",
+					"sha256": "2457e16b9d3963b5218abdc5e4b6b4140c7b2e7d3259936c21b351e78d7e3088"
+				},
+				{
+					"path": "onnx/gnm/glr_head_small_v4_0.onnx",
+					"size": 33320687,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/glr_head_small_v4_0.onnx",
+					"sha256": "c94407a574fb64a3a0d9bcfca6bdc37c5ab3c0578ffd452a2c06fd2cf242b7c7"
+				},
+				{
+					"path": "onnx/gnm/glr_head_small_v4_0.metadata.json",
+					"size": 74506,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/glr_head_small_v4_0.metadata.json",
+					"sha256": "6e3426d4e9d84eeef0fc6fd29b00ed01ce7ea57d7da85e729a00c16bf41102b2"
+				},
+				{
+					"path": "onnx/gnm/gnm_head.npz",
+					"size": 53838789,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_head.npz",
+					"sha256": "89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44"
+				},
+				{
+					"path": "onnx/gnm/gnm_head_template.obj",
+					"size": 2272403,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_head_template.obj",
+					"sha256": "d5f746a8e85f085c25a2945186bb51981c24d7ec19314a4e25701bf990822596"
+				},
+				{
+					"path": "onnx/gnm/gnm_face_uv.obj",
+					"size": 1428010,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_face_uv.obj",
+					"sha256": "9661930507ad1988432c0121c57eee3cc4d6dbe7b2ead953b06f99c661e9830c"
+				},
+				{
+					"path": "onnx/gnm/gnm_openxr_expressions.npz",
+					"size": 2739595,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_openxr_expressions.npz",
+					"sha256": "4702bd098a110b6aef340e63a3cfa6701f4ad149589e4415122ca863f1a3e219"
+				},
+				{
+					"path": "onnx/gnm/gnm_openxr_tongue.npz",
+					"size": 83067,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_openxr_tongue.npz",
+					"sha256": "55cfb83aab0c719c13ab170dd54f1fcaa76cf19ef6178f6bb6399a46f81739e8"
+				}
+			]
 		}
 	]
 }

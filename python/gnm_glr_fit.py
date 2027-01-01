@@ -49,6 +49,8 @@ import math
 
 import numpy as np
 
+import gnm_head
+
 DEFAULTS = {
 	'components': 80,     # leading head identity components fitted (of 170)
 	'prior': 30.0,        # lambda on |beta - beta0|^2 (data: sum |r|^2 / sigma^2, averaged over frames)
@@ -100,7 +102,7 @@ class Prepared:
 		self.D = np.zeros((len(v), 3, 0))
 		self.expression_names = []
 		if self.o['expressions']:
-			z = np.load(self.o.get('expression_file') or EXPRESSIONS)
+			z = np.load(gnm_head.find(self.o.get('expression_file') or EXPRESSIONS))
 			self.D = np.transpose(z['basis'][:, v, :].astype(np.float64), (1, 2, 0))  # (n, 3, E)
 			self.expression_names = [str(x) for x in z['names']]
 

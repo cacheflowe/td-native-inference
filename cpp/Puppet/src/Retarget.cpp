@@ -582,7 +582,7 @@ double OneEuro::step(double x, double dt, double cutoff, double beta, double slo
 }
 
 std::vector<Vec3> solve(const Rig& rig, const Landmarks& landmarks, bool mirror, std::vector<Vec3>* positions,
-	const std::vector<Target>& targets, const std::vector<Blend>& blends, TwistFilter* twist) {
+	const std::vector<Target>& targets, const std::vector<Blend>& blends, TwistFilter* twist, const BodyFix* fix) {
 	Landmarks flipped;
 	if (mirror) flipped = mirrored(landmarks);
 	const Points points(mirror ? flipped : landmarks);
@@ -594,6 +594,29 @@ std::vector<Vec3> solve(const Rig& rig, const Landmarks& landmarks, bool mirror,
 		auto p = points.vector(t.primary), h = points.vector(t.hint);
 		auto rp = restVector(rig, t.restPrimary), rh = restVector(rig, t.restHint);
 		if (!p || !rp || !unit(*p)) continue;
+		if (fix && fix->active()) {
+			const bool torso = t.bone == "Hips" || t.bone == "Spine2";
+			const double back = torso ? fix->lean : t.bone == "Head" ? fix->headPitch : 0.0;
+			auto across = points.vector({VecSpec::Kind::Pair, Point{t.bone == "Head" ? "right_ear" : "right_shoulder"},
+				Point{t.bone == "Head" ? "left_ear" : "left_shoulder"}});
+			// About the body's own left-right line, so it also holds for someone who stands turned.
+			if (back != 0.0 && across) {
+				if (torso) (*across)[1] = 0.0;
+				if (auto axis = unit(*across)) p = mul(axisAngle(*axis, -back), *p);
+			}
+			// The collarbone takes a share of the lift, so a raised arm doesn't crush the shoulder.
+			if (fix->clavicle > 0.0 && (t.bone == "LeftArm" || t.bone == "RightArm")) {
+				const bool left = t.bone == "LeftArm";
+				const std::string collar = left ? "LeftShoulder" : "RightShoulder";
+				auto chest = turns.find("Spine2");
+				if (rig.find(collar) >= 0 && chest != turns.end()) {
+					const Vec3 inChest = mul(transpose(chest->second), *unit(*p));
+					const double lift = std::asin(std::clamp(inChest[1], -1.0, 1.0)) - std::asin(std::clamp((*unit(*rp))[1], -1.0, 1.0));
+					const Mat3 raised = mul(chest->second, axisAngle({0, 0, 1}, (left ? 1.0 : -1.0) * std::max(0.0, lift) * fix->clavicle));
+					turns[collar] = raised;
+				}
+			}
+		}
 		const Mat3* base = parentTurn(rig, bone, turns);
 		if (t.hinge) {
 			auto axis = restVector(rig, t.axis);

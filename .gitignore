@@ -35,6 +35,11 @@ models/**/*.onnx_data
 # Third-party characters (Mixamo etc.): licensed for use, not for redistribution
 assets/models/
 models/**/*.bin
+models/**/*.npz
+models/onnx/gnm/*.metadata.json
+models/onnx/gnm/*.obj
+models/gnm_body/*.json
+models/gnm_body/*.obj
 **/trt_cache/
 cache/
 
@@ -50,15 +55,10 @@ tmp/
 models/onnx/rtmpose/
 models/onnx/rtmw3d/
 
-# Hand-built demos are private: their sources (demos/, saved with the project by Demos/save_demos)
-# and exports. The generated workbenches are public.
+# The old place of the hand-built demos' sources
 /demos/
-# All non-public work (private demos, labs), saved by the dev project's /project1/save_private
+# Working copies of the demos and labs (client characters, test clips, absolute paths), saved by the dev project's /project1/save_private
 /private/
-tox/demos/*
-!tox/demos/VisionDemo.tox
-!tox/demos/AudioDemo.tox
-!tox/demos/PersonSplitDemo.tox
 
 # RTMW (2D) wrapper: not released (RTMPose training-data terms unchecked)
 /tox/RTMW.tox

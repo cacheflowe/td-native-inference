@@ -107,6 +107,9 @@ bool PuppetCHOP::cook(CHOP_OutputInfo* info, const OP_Inputs* inputs) {
 	s.legIk = inputs->getParInt("Legik") != 0;
 	s.depthScale = inputs->getParDouble("Depthscale");
 	s.leadMs = inputs->getParDouble("Leadms");
+	s.fix.lean = inputs->getParDouble("Uprightfix") * 3.14159265358979323846 / 180.0;
+	s.fix.clavicle = inputs->getParDouble("Clavicle");
+	s.fix.headPitch = inputs->getParDouble("Headpitch") * 3.14159265358979323846 / 180.0;
 	s.rotCutoff = inputs->getParDouble("Rotcutoff");
 	s.rotSpeed = inputs->getParDouble("Rotspeed");
 	s.rotSlope = std::max(0.01, inputs->getParDouble("Rotslope"));
@@ -244,6 +247,29 @@ void PuppetCHOP::setupParameters(OP_ParameterManager* manager, void*) {
 		np.help = "Body rigs: reshape the character to the tracked person's shoulder and hip widths and limb lengths "
 			"(measured over a few seconds), so its joints land on theirs. 0 = the character's own proportions. Bones "
 			"stretch (<bone>_sx/sy/sz) and their children undo it in their pre-transform (<bone>_ptx..psz).";
+		check(manager->appendFloat(np));
+	}
+	struct Fix {
+		const char *name, *label;
+		double lo, hi;
+		const char* help;
+	};
+	const Fix fixes[] = {
+		{"Uprightfix", "Upright Fix (deg)", -10.0, 35.0, "Body rigs: degrees of forward lean taken off the torso. MediaPipe "
+			"tilts a standing person toward the camera (7 to 23 degrees on our clips); about 10 suits most cameras. 0 = off."},
+		{"Clavicle", "Collarbone Share", 0.0, 1.0, "Body rigs: how much of a raised arm's lift the collarbone takes, so the "
+			"shoulder isn't crushed. 0.25 looks natural. 0 = off."},
+		{"Headpitch", "Head Pitch Fix (deg)", -20.0, 20.0, "Body rigs: tips the head back. MediaPipe's nose sits about 8 "
+			"degrees below its ears on a level head. 0 = off."},
+	};
+	for (const Fix& f : fixes) {
+		OP_NumericParameter np(f.name);
+		np.label = f.label;
+		np.page = "Puppet";
+		np.defaultValues[0] = 0.0;
+		np.minSliders[0] = f.lo;
+		np.maxSliders[0] = f.hi;
+		np.help = f.help;
 		check(manager->appendFloat(np));
 	}
 	// Smoothing: a One Euro filter (like the Filter CHOP's) on the world landmarks, the hand's points

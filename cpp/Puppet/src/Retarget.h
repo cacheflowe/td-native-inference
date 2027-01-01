@@ -153,8 +153,15 @@ std::vector<Vec3> forwardPositions(const Rig& rig, const std::vector<Vec3>& rota
 // {bone: local Euler degrees} for every bone, aligned with rig.bones (indexed like it); bones
 // outside rig.order are left at {0, 0, 0}. positions (optional): each bone's posed position.
 // twist (optional, cutoff > 0): smooths each driven bone's roll (not hinges or blends).
+// fix (optional): corrections for what the body tracker gets wrong, all 0 = off.
+struct BodyFix {
+	double lean = 0.0;		// radians of forward lean taken off the torso
+	double clavicle = 0.0;	// share of an arm's lift above its rest pose that the collarbone takes
+	double headPitch = 0.0;	// radians the head is tipped back (the pose model's nose sits below its ears)
+	bool active() const { return lean != 0.0 || clavicle != 0.0 || headPitch != 0.0; }
+};
 std::vector<Vec3> solve(const Rig& rig, const Landmarks& landmarks, bool mirror, std::vector<Vec3>* positions,
-	const std::vector<Target>& targets, const std::vector<Blend>& blends, TwistFilter* twist = nullptr);
+	const std::vector<Target>& targets, const std::vector<Blend>& blends, TwistFilter* twist = nullptr, const BodyFix* fix = nullptr);
 
 // Two-bone leg IK: moves a leg's ankle by `delta` (rig units, the space of solve's positions; the hip
 // stays) by turning the thigh and shin, the knee bending toward where it already bends; the foot keeps

@@ -203,6 +203,8 @@ class CppEngine:
 		self.lib().pup_set_twist(self.h, settings['twist'], 0.0)
 		self.lib().pup_set_relax(self.h, settings['relax'])
 		self.lib().pup_set_proportions(self.h, settings.get('match', 0.0))
+		self.lib().pup_set_fix.argtypes = [ctypes.c_void_p] + [ctypes.c_double] * 3
+		self.lib().pup_set_fix(self.h, *settings.get('fix', (0.0, 0.0, 0.0)))
 
 	def close(self):
 		self.lib().pup_destroy(self.h)

@@ -21,6 +21,16 @@ copies the DLL into `plugins/` and also builds `puppet_replay.dll` for the tests
 | Placement Smoothing | Exponential smoothing of the root; 0 = raw |
 | Match Proportions | Body rigs: 0 the rig's own proportions, 1 the person's shoulder / hip widths and limb lengths (measured over about 2 s), between a blend |
 
+## Corrections (Puppet page)
+
+All 0 by default, which leaves the solve unchanged. GNMBodyPuppet uses them.
+
+| Parameter | What |
+|---|---|
+| Upright Fix (deg) | Rotates the torso back about the shoulder line, against MediaPipe's forward lean |
+| Clavicle | The share (0 to 1) of an arm's lift above its rest pose that the collarbone takes |
+| Head Pitch (deg) | Tips the head back about the ear line |
+
 ## Parameters (Smoothing page)
 
 With all of them off, the CHOP is the plain solve (the original Python solver's output).

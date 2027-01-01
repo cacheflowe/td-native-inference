@@ -42,13 +42,19 @@ DEMOS = {
 	'AudioDemo': ('Audio Demo', 'All audio models'),
 	'Relight': ('Relight', 'DAViD + Hands outputs'),	# hand-built components and demos (export_hand_built.py) too
 	'MixamoPuppet': ('Mixamo Puppet', 'Pose tracking'),
+	'GNMBodyPuppet': ('GNM Body Puppet', 'Pose tracking'),
 	'HandsGeometry': ('Hands Geometry', 'MediaPipe Hands'),
 	'LatencyLoop': ('Latency Loop', 'Projector + camera'),
 	'LeadCheck': ('Lead Check', 'Any joints DAT'),
 	'ProjectorMap': ('Projector Map', 'Camera + matte'),
 	'CapsuleMatte': ('Capsule Matte', 'Holistic / Pose joints'),
-	'PersonSplit': ('Person Split', 'YOLO26 Seg, Instances'),
 	'DepthParallax': ('Depth Parallax', 'Any depth model'),
+	'PersonSplit': ('Person Split', 'YOLO26 Seg, Instances'),
+	'GNMBodyDemo': ('GNM Body Demo', 'Holistic + Segment + GNM Body'),
+	'RelightDemo': ('Relight Demo', 'DAViD + Hands + Relight'),
+	'DepthParallaxDemo': ('Depth Parallax Demo', 'A photo + its baked depth'),
+	'BodyProjectionDemo': ('Body Projection Demo', 'Projector + camera'),
+	'FaceFilterDemo': ('Face Filter Demo', 'GMR + GLR + GNM Head'),
 	'PersonSplitDemo': ('Person Split Demo', 'YOLO26 Seg + Person Split'),
 }
 BROWSERS = [

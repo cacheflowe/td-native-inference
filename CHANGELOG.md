@@ -8,6 +8,16 @@
 - **Mixamo Puppet: characters exported from Blender move.** Blender puts the skeleton under its
   armature node, so the Hips weren't the rig's root and the Puppet CHOP drove no bones (the puppet
   stood still while the solver cooked). Load Character now folds the armature's transform into the
+- **FaceFilterDemo** (`demos/FaceFilterDemo.tox`): a 3D head held on the face in the camera, with a library of
+  AR elements on it (gold Living Mask, makeup, horns, halo, laser eyes, rope tongue, attachments), each set off by
+  an expression and each a tox of its own in `components/face_elements/`. 1080p out from any camera.
+- **GNM Body Puppet** (`components/GNMBodyPuppet.tox`): Google's GNM Body as a puppet, on the same solver as Mixamo Puppet
+  and with no character to find: body, fingers and face (expressions and gaze from MediaPipe's blendshapes), height,
+  weight and build as sliders, its posed vertices as textures. Not in a release yet: its model files aren't hosted.
+- **GNM Body add-ons** (GNM Body Puppet's Wear page, `demos/GNMBodyDemo.tox`): a text band or growth (flowers, crystals,
+  tendrils) worn by the real person in the camera, passing behind and in front of them.
+- **Puppet CHOP: Upright Fix, Clavicle and Head Pitch**, against MediaPipe's forward lean. Off by default.
+- **More demos are public:** RelightDemo, DepthParallaxDemo and BodyProjectionDemo.
   Hips, and the status says so.
 
 ## v0.7.0 (2026-12-01)

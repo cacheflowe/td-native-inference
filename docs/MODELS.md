@@ -534,6 +534,19 @@ in `tox/components/`.
 Poses a Mixamo character from Holistic or Pose tracking (video + tracks in). See the
 [manual](MANUAL.md#puppets) and [PUPPETS.md](PUPPETS.md).
 
+### GNM Body Puppet (`components/GNMBodyPuppet.tox`)
+Poses Google's GNM Body (Apache-2.0) from Holistic or Pose tracking: a whole person with fingers, face, eyes and
+teeth, whose height, weight and build are parameters. Needs the files in `models/gnm_body/`
+([models/README.md](../models/README.md)). Inputs:
+1. the tracked image: the tracker tox's `passthrough` output, which is the frame the tracks belong to;
+2. its `out_tracks`, with **World Landmark Columns** on;
+3. optional: MediaPipe Face's `out_tracks` with **Blendshapes** on, for the face. MediaPipe Holistic (CPU) has them in
+   its own tracks; Holistic GPU has none.
+
+Outputs: the puppet, the puppet over the image, the posed vertices' positions and normals (193 x 193, one texel per
+vertex, for particles or instancing) and the bone rotations. Clay and Skin wear an opaque suit; Chrome is a bare
+metal figure, so think twice before drawing it over someone. How it works: [PUPPETS.md](PUPPETS.md#gnm-body).
+
 ### Hands Geometry (`components/HandsGeometry.tox`)
 Draws tracked hands as 3D spheres and cylinders from a MediaPipe Hands joints DAT. See the
 [manual](MANUAL.md#hands-geometry).
@@ -576,19 +589,6 @@ TOP 1 is the relit image; CHOP 1 the lights' positions and aims (`light1_x`, `li
 small GLSL passes; the cost is in the models feeding it (DAViD Depth + Normals + Matte about 21 ms
 of GPU, MediaPipe Hands on the CPU).
 
-### Person Split (`components/PersonSplit.tox`)
-Splits the people in a YOLO26 Segmentation matte into stable per-person outputs: a cutout, a matte
-and channels for each person, which keep the same output while that person is tracked. Wire
-`Yolo26Seg` TOP 1 (the matte; set its **Matte Encoding** to **Instances**) into input 1, its TOP 2
-(the image) into input 2 and its DAT 1 (`tracks`) into the DAT input. `demos/PersonSplitDemo.tox`
-shows it wired up.
-
-How it works: the tracker gives each live track a **slot** (the `slot` column, 1..N, kept while the
-track lives and reused after it ends), and each frame's `det_index` says which detection the track
-matched, i.e. which value of the matte's G channel is that person's. Python reads one row per
-person; the pixels are all one GLSL shader.
-
-- **TOP 1, preview:** each person tinted in their track color over the dimmed image.
 ### Depth Parallax (`components/DepthParallax.tox`)
 Moves a virtual camera over a flat image or video, in real time. The idea comes from
 [DepthFlow](https://github.com/BrokenSource/DepthFlow), which renders it to video files; this is an
@@ -642,6 +642,19 @@ photo switch goes into input 1 and the depth switch into input 2, with **Depth S
 0, so the picture and its depth change on the same frame. In the repository,
 `scripts/lab/build_depth_parallax_demo.py` builds this network with a Bake button.
 
+### Person Split (`components/PersonSplit.tox`)
+Splits the people in a YOLO26 Segmentation matte into stable per-person outputs: a cutout, a matte
+and channels for each person, which keep the same output while that person is tracked. Wire
+`Yolo26Seg` TOP 1 (the matte; set its **Matte Encoding** to **Instances**) into input 1, its TOP 2
+(the image) into input 2 and its DAT 1 (`tracks`) into the DAT input. `demos/PersonSplitDemo.tox`
+shows it wired up.
+
+How it works: the tracker gives each live track a **slot** (the `slot` column, 1..N, kept while the
+track lives and reused after it ends), and each frame's `det_index` says which detection the track
+matched, i.e. which value of the matte's G channel is that person's. Python reads one row per
+person; the pixels are all one GLSL shader.
+
+- **TOP 1, preview:** each person tinted in their track color over the dimmed image.
 - **TOP 2, person:** one slot (**Pick Slot**), full frame in place, or centred on the box at
   **Crop Resolution** with **Crop Person**. Composite it over anything; RGB is premultiplied.
 - **TOP 3, cutouts:** every slot, as a 2D texture array (layer = slot - 1), centred on each box at
@@ -664,6 +677,13 @@ photo switch goes into input 1 and the depth switch into input 2, with **Depth S
   crowd) can come back in another slot. In a crowd the first N tracks get the slots, not the N
   nearest people.
 
+### Projector Map, Capsule Matte, Latency Loop, Lead Check (`components/`)
+
+For projecting onto a moving person. **Projector Map** measures which projector pixel lands where in the camera's view, and
+warps the content to fit. **Capsule Matte** draws a body-shaped matte from pose joints. **Latency Loop** measures the
+delay from camera to projector. **Lead Check** compares predicted joints with where they ended up. How to set them up:
+[PROJECTION.md](https://github.com/cacheflowe/td-native-inference/blob/main/docs/PROJECTION.md).
+
 ## Demos
 
 Demos wire models and components together to show what they can do. They're in `tox/demos/`.
@@ -682,6 +702,46 @@ YOLO26 Segmentation into Person Split, with three uses of the split, picked with
 cutouts array and slots CHOP; an empty slot's card is scaled to 0), **Spotlight** (the
 **Spotlight Slot** person sharp over the blurred, dimmed frame) and **Preview**. Wire a camera in;
 the model is AGPL-3.0, so tick **Accept License** on YOLO26 Segmentation's Download page once. CHOP 1 is the slots CHOP.
+
+### RelightDemo (`demos/RelightDemo.tox`)
+
+Relight with its models wired in: DAViD gives the person's depth and normals, MediaPipe Hands moves the lights.
+
+### BodyProjectionDemo (`demos/BodyProjectionDemo.tox`)
+
+Real-time projection mapping onto a moving person, with one camera and one projector: Holistic, YOLO26 Segmentation, and the four
+projection components. Calibrate Projector Map first. The fitted 3D character is empty: load your own FBX in `FitPuppet`.
+YOLO26 is AGPL-3.0 and waits for **Accept License**. In the repo, not in the release zip.
+
+### DepthParallaxDemo (`demos/DepthParallaxDemo.tox`)
+
+Depth Parallax on two 4K photos with baked depth, and a sample CHOP moving the viewer. The photos aren't in the repo: bake
+your own with `scripts/bake_depth.py`, or wire an image and its depth in.
+
+### GNMBodyDemo (`demos/GNMBodyDemo.tox`)
+
+Augmented reality on a real person: a text band and plants that wrap around whoever is in the camera and pass behind them.
+Wire a camera in and turn **Active** on; the **Wear** page picks what they wear. Not in a release yet: GNM Body's model
+files aren't hosted.
+
+### FaceFilterDemo (`demos/FaceFilterDemo.tox`)
+
+A face filter: Google's GMR and GLR models hold a 3D head (GNM Head) on one face, and AR elements are drawn on it.
+Wire a camera in, or leave the input empty and pick a webcam on the **Demo** page. The output is always **Output
+Resolution** (1920 x 1080); a smaller camera is scaled up. Drop it in and it starts; the first time it downloads its
+models (2 GB), then TensorRT builds an engine for a few minutes while it runs slower.
+
+The **Elements** page switches each one; its own settings are on its COMP in `elements`:
+
+| Element | What sets it off |
+|---|---|
+| Living Mask | A smile: gold spreads over the skin and drains away after. Material Preset: gold, rose gold, silver, hammered bronze, obsidian |
+| Horns, Laser Eyes, Halo | Raised brows |
+| Rope Tongue | Tongue out |
+| Makeup, Attachment | Always on. Attachment pins a model file to one of 12 points on the face |
+
+Every element is also a tox in `components/face_elements/`: drop it into the demo's `elements` COMP and it draws, no
+wiring. The **Trigger** on each picks another expression. One face at a time.
 
 ### AudioDemo (`demos/AudioDemo.tox`)
 

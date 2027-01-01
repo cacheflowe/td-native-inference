@@ -55,6 +55,7 @@ struct Settings {
 	// The landmarks' depth (z) is 2 to 4 times noisier than x and y: its filter cutoff is this fraction of
 	// the others' (1 = the same; lower = smoother, more lag in depth).
 	double depthScale = 1.0;
+	BodyFix fix;	// upright fix, collarbone share, head pitch: off by default
 	// Rotation smoothing (RotationFilter): One Euro on every bone, in quaternions. Off when cutoff <= 0.
 	double rotCutoff = 0.0, rotSpeed = 0.0, rotSlope = 1.0;
 	// Prediction lead in milliseconds: rotations and the root are extrapolated ahead by their smoothed

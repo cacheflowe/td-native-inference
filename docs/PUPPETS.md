@@ -354,6 +354,61 @@ Body lag, measured against a centred (zero-lag) smoothing of the raw motion, goe
 8.4°. The hands remain the weakest part: their direction comes from a 9 cm wrist-to-knuckle line
 whose depth is noisy.
 
+## GNM Body
+
+`GNMBodyPuppet.tox` is the same solver on another figure: Google's GNM Body v4 (37,105 vertices, 64 joints and 24
+twist helpers, 68 face shapes, 352 shape components). Ported Dec 26, 2026 from r3f-examples' body puppet
+(`docs/gnm-body-puppet.md` there), whose solver was this one rewritten in JavaScript, so here the C++ one drives it.
+
+| What | Where |
+|---|---|
+| The model: shape, rest pose table, skinning matrices, face shapes, textures (numpy, no TouchDesigner) | `python/gnm_body.py` |
+| The tox's cooks / its network and shaders | `python/gnm_body_runtime.py` / `python/gnm_body_builder.py` |
+| Text band and growth: geometry / numbers per frame / shaders and network | `python/gnm_body_wear.py` / `gnm_body_wear_runtime.py` / `gnm_body_wear_builder.py` |
+| Build and export | `scripts/build_gnm_body_tox.py` |
+| Against Google's own code, and the solver on recorded clips | `tests/test_gnm_body.py` |
+| The model files | `models/gnm_body/`, made by r3f-examples' `scripts/prepare-gnm-body-assets.py` |
+
+- **The rest pose table** names GNM's joints as Mixamo's (`left_elbow` -> `LeftForeArm`), so no solver code changed. Bones
+  rest in GNM's bone frames, not at identity: Match Proportions stretches a bone along one of its own axes, and only a
+  bone whose axis runs along the limb qualifies.
+- **Forearm roll.** GNM wants it in the hand joint, where its helpers read it and spread it along the forearm; the solver
+  rolls the forearm bone. `matrices()` moves it to the hand, whose own place doesn't change.
+- **Drawing.** A Script CHOP turns the channels into 88 matrices plus 68 face weights (0.8 ms); two GLSL TOPs make the
+  posed vertices and their normals, and the material reads its vertex from them.
+- **The suit.** GNM Body is a bare figure. Clay and Skin cover it below the neck with an opaque, matte suit; over a real
+  person anything else looks like seeing through their clothes.
+
+Measured: vertices match Google's code within 0.1 mm (up to 6 mm on the few with more than 4 influences). On the dancer
+clip the joints land a median 15 px from their keypoints with the default smoothing (1280 wide), 13.6 px without
+placement smoothing; the Y Bot, 13.2.
+
+**Corrections** (Setup page; on the Puppet CHOP they default to 0, so Mixamo characters don't change): **Upright Fix**
+takes forward lean off the torso (MediaPipe tilts a standing person toward the camera), **Collarbone Share** gives the
+collarbone part of a raised arm's lift (a 35 degree lift moves it 8.7), **Head Pitch Fix** tips the head back. They need a
+`PuppetCHOP.dll` built on or after Jan 1, 2027; with an older one the tox works without them.
+
+### Worn on a real person
+
+The **Wear** page puts a text band or growth (flowers, crystals, tendrils) on the person in the image. With **Hide Body**
+on, the body isn't drawn but still decides what passes behind them. `demos/GNMBodyDemo.tox` has it wired up.
+
+- **What hides an add-on.** The body knows front from back but has no clothes or hair; a person mask (input 4, such as
+  MediaPipe Segment's image) knows the outline but not depth. A pixel is hidden where the mask says "person" and the
+  body is nearer. Where the person sticks out of the mesh, the nearest mesh pixel's depth is used (a jump flood, up to
+  14% of the picture height away). Without a mask, the body's own outline does it.
+- **Plants** root on a skin triangle and stand along its normal, so they follow the pose. 6000 spots; Density picks.
+- **The shadow** is a screen-space one, not r3f-examples' real shadow map.
+- **Cost:** 1080p with band and flowers, tracking included, held 57 to 59 fps (95% of frames under 22 ms). Turning an add-on
+  on, or changing its shape, costs a moment: its geometry is made in Python once.
+- **Fit:** on the dancer clip the body's outline overlaps the person mask by 0.65 (intersection over union). Smoothing and
+  Match Proportions don't change that (0.649 to 0.654), so on quick moves and loose clothes the add-ons sit a little
+  off. Where the body's hand misses the real one, it cuts a hand-shaped hole in what is worn behind it.
+
+**Not ported:** head rotation from the face, the tongue (it needs the GLR model), fitting bone lengths from a capture
+(Match Proportions covers most of it) and the add-ons for the head (horns, halo, lasers), which exist for the GNM Head as
+`components/face_elements/`.
+
 ## Cost and caching
 
 The CHOP cooks whenever the bones pull it, but a tracker row only changes on a new model result. So

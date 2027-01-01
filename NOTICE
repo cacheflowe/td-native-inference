@@ -41,6 +41,14 @@ Depth Anything V2 Small, ONNX export: onnx/depth-anything/depth_anything_v2_vits
   https://github.com/DepthAnything/Depth-Anything-V2
   https://github.com/fabio-sim/Depth-Anything-ONNX
 
+GNM Head v4, GMR and GLR-Small, converted to ONNX / npz / obj: onnx/gnm/*
+  Copyright Google LLC. Apache License 2.0 (code and weights).
+  Converted by scripts/gnm/convert_models.py.
+
+GNM Body v4, converted to compact binaries: gnm_body/* (used by GNMBodyPuppet)
+  https://github.com/google/GNM (Apache-2.0, Copyright 2026 Google LLC)
+  Changes: models/gnm_body/README.md.
+
 Any2Full ViT-S, converted to a fixed-size ONNX graph: onnx/depthclean/any2full_vits_518x924.onnx
   Copyright the Any2Full authors (Zhou et al., ECCV 2026). Apache License 2.0 (code and weights).
   Converted by this project: the same weights and computation, with the nearest-fill loop unrolled,

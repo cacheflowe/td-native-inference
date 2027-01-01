@@ -2,7 +2,8 @@
 # scripts/lab/build_gnm.py). Loads gnm_head.npz once per COMP (kept in memory, never in comp.storage), uploads
 # the static textures, parses GMR's Info DAT row into channels and captures the identity, and draws GLR's
 # landmarks as a debug overlay.
-# Per frame this only parses one row (675 numbers); everything else cooks on load or on capture.
+# Per tracker result it parses the rows and, in Overlay, holds the head on GLR's points (gnm_mask); per frame
+# it smooths. The AR elements are gnm_elements. Everything else cooks on load or on capture.
 import json
 import math
 
@@ -11,13 +12,15 @@ import td
 
 import gnm_glr_fit
 import gnm_head
+import gnm_mask
+import gnm_props
 import gnm_tongue_fit
 
 NUM_E, NUM_R, NUM_T, NUM_I = 383, 36, 3, 253
 # GMR's outputs in the Info DAT row, in ONNX output order: expression, rotmats, translation, identity
 SLICES = {'e': (0, NUM_E), 'r': (NUM_E, NUM_E + NUM_R), 't': (NUM_E + NUM_R, NUM_E + NUM_R + NUM_T),
 	'i': (NUM_E + NUM_R + NUM_T, NUM_E + NUM_R + NUM_T + NUM_I)}
-TONGUE_CHANS = gnm_tongue_fit.TONGUE_SHAPES + ['tongue_jaw']  # after e / r / t in coef_seq
+TONGUE_CHANS = gnm_tongue_fit.TONGUE_SHAPES + ['tongue_jaw']
 IDENTITY_ROT = np.tile(np.eye(3, dtype=np.float32), (4, 1, 1)).ravel()
 
 
@@ -43,12 +46,38 @@ def _drop(comp, key):
 	_STATE.pop((comp.path, key), None)
 
 
+def single_thread():
+	"""numpy's OpenBLAS to one thread. Its pool (14 here) fights TouchDesigner and the models for cores: a
+	0.3 ms product stalled for up to 13 ms (Dec 22, 2026), and nothing per frame is big enough to gain."""
+	import ctypes
+	import glob
+	import os
+	for f in glob.glob(os.path.join(os.path.dirname(os.path.dirname(np.__file__)), 'numpy.libs', '*openblas*.dll')):
+		lib = ctypes.CDLL(f)
+		for name in ('scipy_openblas_set_num_threads64_', 'openblas_set_num_threads64_', 'openblas_set_num_threads'):
+			if hasattr(lib, name):
+				getattr(lib, name)(1)
+				return
+
+
+def ready(comp):
+	"""The model files are there (a demo's Download page). The lab has no such parameter."""
+	p = getattr(comp.par, 'Modelready', None)
+	return p is None or bool(p.eval())
+
+
+def model_file(comp, path):
+	"""For a File In: the file, or nothing while it downloads (and evaluated again when it's there)."""
+	return gnm_head.find(path) if ready(comp) else ''
+
+
 def model(comp):
 	head = _get(comp, 'gnm_model')
 	if head is None:
 		for k in _OLD_KEYS:  # left in storage by earlier versions
 			comp.unstore(k)
 		path = comp.par.Modeldata.eval() if hasattr(comp.par, 'Modeldata') else 'models/onnx/gnm/gnm_head.npz'
+		single_thread()
 		head = gnm_head.GNMHead(path)
 		_set(comp, 'gnm_model', head)
 		log(f'loaded {path}: {head.V} vertices')
@@ -71,6 +100,8 @@ def cook_bind(scriptOp, comp):
 	# alpha = the tongue mesh: the deformer gives it the GLR tongue fit instead of GMR's expression
 	scriptOp.copyNumpyArray(head.to_grid(np.concatenate([vb, tongue_prep(comp).mask[:, None]], 1), 4))
 	_set(comp, 'gnm_joints', jb)
+	_set(comp, 'gnm_bind', vb)
+	_drop(comp, 'gnm_snap')  # corrections measured on the old shape
 	deform = comp.op('deform')
 	if deform is not None:
 		for j in range(4):
@@ -98,37 +129,338 @@ def cook_neighbors(scriptOp, comp):
 	scriptOp.copyNumpyArray(model(comp).neighbor_atlas())
 
 
-# ---- Script CHOP: GMR Info DAT row -> channels (e0.., r0..r35, t0..t2, i0..)
+# ---- Script CHOP: the per-frame solve. Channels r0..r35, t0..t2, tongue_*, found and the measurements m_*;
+# the deformer's 428 values go out as one channel (cook_coef_seq): naming every one cost 4 ms a frame
 
-def cook_coefficients(scriptOp, comp, info):
+STATS = ['align', 'p90', 'lips', 'eyes', 'gmr_align', 'jitter', 'jitter_glr', 'lip_gap', 'ms', 'results']
+
+
+def camera(comp):
+	"""(focal px, W, H) of the source, from Camera FOV."""
+	src = comp.op('src')
+	W, H = (src.width, src.height) if src is not None else (1, 1)
+	return gnm_glr_fit.focal_from_fov(W, H, float(getattr(comp.par, 'Camerafov', 60))), W, H
+
+
+def overlay(comp):
+	return str(getattr(comp.par, 'Mode', '')) == 'overlay'
+
+
+def bind(comp):
+	"""Identity-baked vertices and joints."""
+	vb = _get(comp, 'gnm_bind')
+	if vb is None:
+		vb, jb = model(comp).bake(beta(comp))
+		_set(comp, 'gnm_bind', vb)
+		_set(comp, 'gnm_joints', jb)
+	return vb, np.asarray(_get(comp, 'gnm_joints'), np.float64)
+
+
+def points(comp):
+	pts = _get(comp, 'gnm_points')
+	if pts is None:
+		pts = gnm_mask.Points(model(comp), glr_task()['landmark_indices'], tongue_prep(comp).points)
+		_set(comp, 'gnm_points', pts)
+	return pts
+
+
+def snap(comp):
+	st = _get(comp, 'gnm_snap')
+	if st is None:
+		st = gnm_mask.Snap(points(comp))
+		_set(comp, 'gnm_snap', st)
+	return st
+
+
+# ---- frames: both models run in the background (OnnxTOP, Wait for Result off), so results arrive a frame or
+# two late and not together. The roi DAT names each camera frame, the models hand the name back with their
+# results, GMR's and GLR's of one frame are solved together, and the video shows exactly that frame.
+
+VIDEO_SLOTS = 16  # the video Cache TOP's size: frame f is written to slot f % VIDEO_SLOTS
+GLR_HISTORY = 8
+
+
+def frame_id(comp):
+	"""Changes when the source shows a new image, so a 30 fps camera isn't tracked 60 times a second."""
+	info = comp.op('cam_info' if float(comp.op('src').par.index) >= 0.5 else 'still_info')
+	length, index, shown = info['length'], info['true_index'], info['frames_displayed']
+	if index is not None and length is not None:  # a Movie File In
+		if length.eval() > 1:
+			return int(index.eval())
+	elif shown is not None:  # a Video Device In
+		return int(shown.eval())
+	return td.absTime.frame // 2
+
+
+def feeding(comp):
+	"""The Video Device In / Movie File In behind the demo's input, for frame_id; '' when it isn't one (30 a second
+	then). Walked again every second: rewiring upstream doesn't tell us."""
+	now = td.absTime.seconds
+	path, at = _get(comp, 'gnm_feeding', ('', -10.0))
+	if 0 <= now - at < 1.0:
+		return path
+	o, path = comp.op('still'), ''
+	for _ in range(64):
+		if o is None:
+			break
+		if o.OPType in ('videodeviceinTOP', 'moviefileinTOP'):
+			path = o.path
+			break
+		if o.OPType == 'inTOP':
+			c = o.parent().inputConnectors
+			k = sorted((x for x in o.parent().children if x.OPType == 'inTOP'), key=lambda x: (x.par.connectorder.eval(), x.name)).index(o)
+			c = c[k].connections if k < len(c) else []
+			o = (c[0].outOP or c[0].owner) if c else None
+		elif o.isCOMP:
+			o = next((x for x in o.children if x.OPType == 'outTOP'), None)
+		elif o.OPType == 'selectTOP':
+			o = o.par.top.eval()
+		elif o.OPType == 'switchTOP' and o.inputs:
+			o = o.inputs[max(0, min(len(o.inputs) - 1, int(o.par.index.eval())))]
+		else:
+			o = o.inputs[0] if o.inputs else None
+	_set(comp, 'gnm_feeding', (path, now))
+	return path
+
+
+def parse(info):
+	"""(frame or None, the row's values after id) of a one-face Info DAT; None without a face. One split of
+	the text: reading 2,193 cells one by one took longer than the solve needs them for."""
+	if info is None or info.numRows < 2:
+		return None
+	row = info.text.split('\n', 2)[1].split('\t')
+	frame = None
+	if info[0, info.numCols - 1] == 'frame':
+		frame = int(float(row.pop() or 0))
+	try:
+		v = np.array(row[1:], np.float64)
+	except ValueError:
+		return None
+	return (frame, v) if np.all(np.isfinite(v)) else None  # a focal of 1 gives an infinite translation
+
+
+def new_result(comp):
+	"""(GMR's 675 values, GLR's points or None, frame) once per camera frame, else None."""
+	g = comp.op('glr')
+	hist = _get(comp, 'gnm_glr_hist')
+	if hist is None:
+		hist = {}
+		_set(comp, 'gnm_glr_hist', hist)
+	_, W, H = camera(comp)
+	glr_info = comp.op('glr_info')
+	key = str(glr_info[1, glr_info.numCols - 1]) if glr_info.numRows > 1 else None
+	if key is not None and key != _get(comp, 'gnm_glr_key'):
+		_set(comp, 'gnm_glr_key', key)
+		p = parse(glr_info)
+		if p is not None:
+			hist[p[0]] = glr_decode(comp, p[1], W, H)
+			for f in list(hist)[:-GLR_HISTORY]:
+				del hist[f]
+	gmr_info = comp.op('gmr_info')
+	n = SLICES['i'][1]
+	if gmr_info.numRows < 2 or gmr_info.numCols < 6 + n:
+		_drop(comp, 'gnm_gmr_key')
+		return None
+	key = str(gmr_info[1, gmr_info.numCols - 1])
+	if key != _get(comp, 'gnm_gmr_key'):
+		_set(comp, 'gnm_gmr_key', key)
+		p = parse(gmr_info)
+		_set(comp, 'gnm_waiting', None if p is None else (p[0], p[1][5:5 + n], td.absTime.frame))
+	wait = _get(comp, 'gnm_waiting')
+	if wait is None:
+		return None
+	f, vals, since = wait
+	if g.par.Active.eval() and f not in hist and td.absTime.frame - since < 4:
+		return None  # GLR's half of this frame is still on its way
+	_set(comp, 'gnm_waiting', None)
+	return vals, hist.get(f), f
+
+
+def cook_coefficients(scriptOp, comp):
+	import time
+	if not ready(comp):
+		values = dict(found=0.0, slot=frame_id(comp) % VIDEO_SLOTS)
+		scriptOp.clear()
+		scriptOp.numSamples = 1
+		for name, v in values.items():
+			scriptOp.appendChan(name)[0] = v
+		return
+	res = new_result(comp)
+	t0 = time.perf_counter()  # from here on it's ours: reading the Info DATs above runs the models
+	found = comp.op('gmr_info').numRows > 1
+	new = res is not None
+	stats = _get(comp, 'gnm_mask_stats', {})
+	target = _get(comp, 'gnm_target')
+	masked = overlay(comp) and bool(getattr(comp.par, 'Snapface', False))
+	focal, W, H = camera(comp)
+	glr = None
+	if new:
+		vals, glr, f = res
+		capture_frame(comp, vals, glr, W, H)
+		target = solve(comp, vals, glr, masked, focal, W, H, stats)
+		_set(comp, 'gnm_target', target)
+		_set(comp, 'gnm_shown_frame', f)
+		_set(comp, 'gnm_rev', _get(comp, 'gnm_rev', 0) + 1)
+		stats['results'] = _get(comp, 'gnm_rev')
+	if target is None:  # no face yet: rest
+		target = [np.zeros(NUM_E), np.tile(np.eye(3), (4, 1, 1)), np.zeros(3), np.zeros(6)]
+	# no face: the last target holds (the smoothing glides there)
+	filt = _get(comp, 'gnm_filter')
+	if not isinstance(filt, gnm_mask.Filter):
+		filt = gnm_mask.Filter()
+		_set(comp, 'gnm_filter', filt)
+	shown = _get(comp, 'gnm_shown')
+	# Over the video the head moves with the video's frames, so it's smoothed once per result; on its own
+	# it glides at the full frame rate.
+	if new or shown is None or not overlay(comp):
+		p = comp.par
+		ref = focal * gnm_mask.REF_FOCAL_DIAG / math.hypot(W, H)
+		shown = filt(td.absTime.seconds, *target, points(comp), float(getattr(p, 'Mincutoff', 1.5)),
+			float(getattr(p, 'Beta', 0.15)), ref)
+		_set(comp, 'gnm_shown', shown)
+	e, R, t, tg = shown
+	if new:
+		correct(comp, e, R, t, glr, masked, focal, W, H, stats)
+		stats['ms'] = (time.perf_counter() - t0) * 1000
+	elif not found:
+		snap(comp).fade_out()
+	frame = frame_id(comp) if not found else _get(comp, 'gnm_shown_frame')
+	_set(comp, 'gnm_mask_stats', stats)
+	names = [f'r{i}' for i in range(NUM_R)] + [f't{i}' for i in range(NUM_T)] + TONGUE_CHANS + ['found', 'slot'] + [f'm_{k}' for k in STATS]
+	vals = np.concatenate([R.ravel(), t, tg, [1.0 if found else 0.0, (frame if frame is not None else frame_id(comp)) % VIDEO_SLOTS],
+		[float(stats.get(k, 0.0)) for k in STATS]])
 	scriptOp.clear()
 	scriptOp.numSamples = 1
-	names = [f'{k}{i}' for k, (a, b) in SLICES.items() for i in range(b - a)]
-	vals = None
-	if info is not None and info.numRows > 1 and info.numCols >= 6 + SLICES['i'][1]:
-		try:
-			vals = [float(c.val) for c in info.row(1)[6:6 + SLICES['i'][1]]]
-		except ValueError:
-			vals = None
-		if vals is not None and not np.all(np.isfinite(vals)):
-			vals = None  # e.g. a camera_to_image of the identity (focal 1) gives inf translation
-	found = vals is not None
-	if not found:
-		# no face: hold the last values (the smoothing glides there) or rest
-		vals = _get(comp, 'gnm_last')
-		if vals is None:
-			vals = [0.0] * SLICES['i'][1]
-			vals[SLICES['r'][0]:SLICES['r'][1]] = IDENTITY_ROT.tolist()
+	for name, v in zip(names, vals.tolist()):
+		scriptOp.appendChan(name)[0] = v
+
+
+def cook_coef_seq(scriptOp, comp):
+	"""One channel for the deformer: 383 expression, 36 rotmats, 3 translation, 5 tongue shapes, jaw."""
+	shown = _get(comp, 'gnm_shown')
+	scriptOp.clear()
+	v = np.zeros(NUM_E + NUM_R + NUM_T + 6) if shown is None else np.concatenate([np.ravel(a) for a in shown])
+	scriptOp.numSamples = len(v)
+	scriptOp.appendChan('coef').vals = v.tolist()
+
+
+def solve(comp, vals, glr, masked, focal, W, H, stats):
+	"""One tracker result -> [expression, rotmats, translation, tongue], before smoothing."""
+	e = vals[slice(*SLICES['e'])]
+	R = vals[slice(*SLICES['r'])].reshape(4, 3, 3)
+	t = vals[slice(*SLICES['t'])]
+	vb, jb = bind(comp)
+	pts = points(comp)
+	tg, tongue_stats = tongue(comp, vals, glr)
+	gate = _get(comp, 'gnm_lips')
+	if gate is None:
+		gate = gnm_mask.LipGate(model(comp), tongue_prep(comp).full[5])
+		_set(comp, 'gnm_lips', gate)
+	tg[:5] *= gate.gate(vb, e)
+	stats['lip_gap'] = gate.gap(vb, e) * 1000
+	if glr is not None and overlay(comp):
+		xy, sr, _ = glr
+		if int(stats.get('results', 0)) % 10 == 0:  # GMR on its own, only for the readout
+			X, _ = pts.pose(vb, jb, e, R, t)
+			stats['gmr_align'] = pts.measure(gnm_mask.project(X, focal, W, H), xy, sr)['align']
+		if masked:
+			fit = tongue_stats if tongue_stats else fit_tongue(comp, vals, glr)[1]
+			if np.all(np.isfinite(fit['R'])) and np.all(np.isfinite(fit['t'])) and fit['anchor_px'] < 0.15 * W:
+				R, t = gnm_mask.align_pose(jb, R, t, fit['R'], fit['t'])
+	return [np.array(e), np.array(R), np.array(t), tg]
+
+
+def correct(comp, e, R, t, glr, masked, focal, W, H, stats):
+	"""After smoothing: snap the head as drawn onto GLR's points, and measure it."""
+	st = snap(comp)
+	if glr is None or not overlay(comp):
+		st.fade_out()
+		return
+	xy, sr, _ = glr
+	vb, jb = bind(comp)
+	pts = points(comp)
+	X, A = pts.pose(vb, jb, e, R, t)
+	if masked:
+		st.update(pts, X, A, focal, W, H, xy, sr)
+		X = pts.moved(X, A, st.out)
 	else:
-		_set(comp, 'gnm_last', vals)
-		capture_frame(comp, vals)
-	# no face: hold the tongue too (as the head is held), not snap it back to rest
-	tg = tongue(comp, vals) if found else _get(comp, 'gnm_tongue_out', np.zeros(6))
-	_set(comp, 'gnm_tongue_out', tg)
-	vals = smooth(comp, np.concatenate([np.asarray(vals, np.float32), np.asarray(tg, np.float32)]))
-	for n, v in zip(names + TONGUE_CHANS, vals):
-		scriptOp.appendChan(n)[0] = float(v)
-	scriptOp.appendChan('found')[0] = 1.0 if found else 0.0
+		st.reset()
+	px = gnm_mask.project(X, focal, W, H)
+	stats.update(pts.measure(px, xy, sr))
+	jit = _get(comp, 'gnm_jitter')
+	if jit is None:
+		jit = (gnm_mask.Jitter(), gnm_mask.Jitter())
+		_set(comp, 'gnm_jitter', jit)
+	stats['jitter'], stats['jitter_glr'] = jit[0].push(px), jit[1].push(xy[pts.points])
+
+
+def cook_snap(scriptOp, comp):
+	"""GRID x GRID bind-space offsets for the deformer (gnm_mask.Snap)."""
+	rev = (_get(comp, 'gnm_rev'), float(snap(comp).conf.sum()))
+	if rev == _get(comp, 'gnm_snap_rev') and scriptOp.width > 1:
+		return  # no new result: the texture stands
+	_set(comp, 'gnm_snap_rev', rev)
+	scriptOp.copyNumpyArray(model(comp).to_grid(snap(comp).out, 4))
+
+
+CHECK_EVERY = 2.0  # s
+
+
+# ---- the face box (roi DAT): GLR's own points frame the next crop, MediaPipe finds the face
+
+def next_roi(comp, find, W, H):
+	"""(cx, cy, side) in px top-down for the next crop, or None. find(): MediaPipe's box in the same form or
+	None. While GLR tracks, the face wrapper doesn't cook at all (its MediaPipe and tracker would run every
+	frame, read or not); every CHECK_EVERY seconds it wakes for a moment to confirm there's a face there."""
+	now = td.absTime.seconds
+	face = comp.op('face')
+	box, t = _get(comp, 'gnm_box', (None, 0.0))
+	if box is not None and now - t > 0.25:
+		box = None
+	_set(comp, 'gnm_tracking', box is not None)
+	if box is None:
+		_drop(comp, 'gnm_check')
+		face.allowCooking = True
+		return find()
+	check = _get(comp, 'gnm_check')  # {'at': next check, 'since': awake since, 'off': disagreeing since}
+	if check is None:
+		check = {'at': now + CHECK_EVERY, 'since': None, 'off': None}
+		_set(comp, 'gnm_check', check)
+	if check['since'] is None and now >= check['at']:
+		check['since'] = now
+	if check['since'] is not None and now - check['since'] > 0.15:  # time for a fresh result
+		found = find()
+		if found is not None and math.hypot(box[0] - found[0], box[1] - found[1]) > 0.6 * box[2]:
+			check['off'] = check['off'] or now  # for half a second trust the track, then MediaPipe
+			if now - check['off'] > 0.5:
+				_drop(comp, 'gnm_check')
+				_drop(comp, 'gnm_box')
+				return found
+		else:
+			check.update(at=now + CHECK_EVERY, since=None, off=None)
+	face.allowCooking = check['since'] is not None or not overlay(comp)  # the other modes can show its keypoints
+	return box
+
+
+# ---- where the drawn head is (gnm_elements)
+
+def drawn_joints(comp, R, t):
+	"""[(R, t, origin)] per joint in the rendered head's space: the deformer's own chain."""
+	p = comp.par
+	_, jb = bind(comp)
+	F = np.diag([1.0, -1.0, -1.0])
+	over = overlay(comp)
+	mix = [float(p.Headpose) if over else float(p.Neckpose), float(p.Headpose), float(p.Eyes), float(p.Eyes)]
+	L = np.array([F @ R[0], R[1], R[2], R[3]])
+	L = gnm_mask.orthonormal(np.eye(3) + (L - np.eye(3)) * np.array(mix)[:, None, None])
+	Rw, tw = gnm_mask.world(model(comp).parents, jb, L, np.zeros(3))
+	shift = F @ (jb[0] + t) - jb[0] if over else np.zeros(3)
+	return [(Rw[j], tw[j] + shift, jb[j]) for j in range(4)]
+
+
+def cook_makeup(scriptOp, comp):
+	head = model(comp)
+	scriptOp.copyNumpyArray(head.to_grid(gnm_props.makeup_masks(head), 4))
 
 
 # ---- Tongue from GLR (gnm_tongue_fit): GMR has the head, GLR's 66 tongue points give the 5 tongue shapes
@@ -141,58 +473,27 @@ def tongue_prep(comp):
 	return prep
 
 
-def tongue(comp, vals):
+def tongue(comp, vals, glr):
 	"""tongue_* (5) and tongue_jaw for this frame: the tongue mesh's weights instead of GMR's expression.
 	GMR's raw values pose the head, GLR's points (same ROI, same frame) pull the tongue shapes; without GLR
-	the tongue only rides GMR's jaw. Zeros when Tongue is off (the deformer then keeps GMR's tongue)."""
+	the tongue only rides GMR's jaw. Zeros when Tongue is off (the deformer then keeps GMR's tongue).
+	Also returns the fit's stats: its rigid move R, t of GMR's head onto GLR (empty without GLR)."""
 	if not getattr(comp.par, 'Tongue', False):
-		return np.zeros(6)
-	v = np.asarray(vals, np.float64)
-	xy = sigma = None
-	info, src = comp.op('glr_info'), comp.op('src')
-	W, H = (src.width, src.height) if src is not None else (1, 1)
-	res = glr_points(info, W, H) if info is not None and src is not None else None
-	if res is not None:
-		xy, sigma = res
-		sigma = sigma * float(info[1, 'roi_w']) * W / GLR_SIZE
-	focal = gnm_glr_fit.focal_from_fov(W, H, float(getattr(comp.par, 'Camerafov', 60)))
-	tau, jaw0, stats = gnm_tongue_fit.frame(tongue_prep(comp), model(comp), beta(comp), v[slice(*SLICES['e'])],
-		v[slice(*SLICES['r'])], v[slice(*SLICES['t'])], focal, W / 2, H / 2, xy, sigma, _get(comp, 'gnm_tongue'))
-	if not (np.all(np.isfinite(tau)) and math.isfinite(jaw0)):
-		return np.zeros(6)
-	_set(comp, 'gnm_tongue', tau)
+		return np.zeros(6), {}
+	tg, stats = fit_tongue(comp, vals, glr)
+	if not np.all(np.isfinite(tg)):
+		return np.zeros(6), stats
+	_set(comp, 'gnm_tongue', tg[:5].copy())
 	_set(comp, 'gnm_tongue_stats', stats)
-	return np.append(tau, jaw0)
+	return tg, stats
 
 
-# ---- One Euro filter over every channel (Casiez et al. 2012): low cutoff when still (no jitter),
-# rising with speed (little lag). Min Cutoff in Hz, Beta = speed coefficient.
-
-def _alpha(cutoff, dt):
-	tau = 1.0 / (2 * np.pi * cutoff)
-	return 1.0 / (1.0 + tau / dt)
-
-
-def smooth(comp, x):
-	p = comp.par
-	mincut = float(p.Mincutoff) if hasattr(p, 'Mincutoff') else 1.5
-	beta = float(p.Beta) if hasattr(p, 'Beta') else 0.3
-	if mincut <= 0:
-		return x
-	st = _get(comp, 'gnm_filter')
-	now = td.absTime.seconds
-	if st is None or st['x'].shape != x.shape or now - st['t'] > 1.0 or not np.all(np.isfinite(st['x'])):
-		_set(comp, 'gnm_filter', {'x': x.copy(), 'dx': np.zeros_like(x), 't': now})
-		return x
-	dt = max(now - st['t'], 1e-3)
-	if now == st['t']:
-		return st['x']
-	dx = (x - st['x']) / dt
-	dx = st['dx'] + _alpha(1.0, dt) * (dx - st['dx'])
-	a = _alpha(mincut + beta * np.abs(dx), dt)
-	y = st['x'] + a * (x - st['x'])
-	_set(comp, 'gnm_filter', {'x': y, 'dx': dx, 't': now})
-	return y
+def fit_tongue(comp, vals, glr):
+	xy, sigma = (glr[0], glr[2]) if glr is not None else (None, None)
+	focal, W, H = camera(comp)
+	tau, jaw0, stats = gnm_tongue_fit.frame(tongue_prep(comp), model(comp), beta(comp), vals[slice(*SLICES['e'])],
+		vals[slice(*SLICES['r'])], vals[slice(*SLICES['t'])], focal, W / 2, H / 2, xy, sigma, _get(comp, 'gnm_tongue'))
+	return np.append(tau, jaw0), stats
 
 
 # ---- identity capture
@@ -202,16 +503,14 @@ def start_capture(comp, frames):
 	log(f'capturing identity over {frames} frames')
 
 
-def capture_frame(comp, vals):
+def capture_frame(comp, vals, glr, W, H):
 	cap = _get(comp, 'gnm_capture')
 	if not cap or cap['left'] <= 0:
 		return
 	a, b = SLICES['i']
 	cap['rows'].append(vals[a:b])
-	src = comp.op('src')
-	g = glr_frame(comp.op('glr_info'), src.width, src.height) if src is not None else None
-	if g is not None:
-		cap['glr'].append(g)
+	if glr is not None:  # points in image px top-down, sigma in image px (gnm_glr_fit)
+		cap['glr'].append({'xy': glr[0], 'sigma': glr[2], 'width': W, 'height': H})
 	cap['left'] -= 1
 	if cap['left'] == 0:
 		finish_capture(comp)
@@ -334,7 +633,7 @@ _GLR_TASK = {}
 
 def glr_task(path=GLR_META):
 	if path not in _GLR_TASK:
-		with open(path) as f:
+		with open(gnm_head.find(path)) as f:
 			_GLR_TASK[path] = json.load(f)['signatures'][0]['tasks'][0]['landmarks']
 	return _GLR_TASK[path]
 
@@ -349,43 +648,36 @@ def cook_glr_edges(scriptOp, comp):
 	scriptOp.copyNumpyArray(a)
 
 
-def glr_points(info, W, H):
-	"""(729, 2) image pixels top-down and (729,) sigma in ROI px, or None."""
-	n = 6 + 3 * GLR_POINTS
-	if info is None or info.numRows < 2 or info.numCols < n:
-		return None
-	try:
-		v = np.array([float(c.val) for c in info.row(1)[1:n]], np.float32)
-	except ValueError:
-		return None
-	if not np.all(np.isfinite(v)):
+def glr_decode(comp, v, W, H):
+	"""One GLR result: (xy image px top-down, sigma ROI px, sigma image px), or None when it lost the face.
+	Also frames the next crop (next_roi)."""
+	if len(v) < 5 + 3 * GLR_POINTS:
 		return None
 	cx, cy, w, h, ang = v[:5]
 	p = v[5:5 + 2 * GLR_POINTS].reshape(-1, 2) / GLR_SIZE - 0.5
 	dx, dy = p[:, 0] * w * W, p[:, 1] * h * H
 	c, s = math.cos(ang), math.sin(ang)
-	xy = np.stack([cx * W + dx * c - dy * s, cy * H + dx * s + dy * c], 1)
-	return xy, np.sqrt(np.maximum(v[5 + 2 * GLR_POINTS:], 0))
-
-
-def glr_frame(info, W, H):
-	"""One capture frame for gnm_glr_fit: points in image px top-down, sigma in image px."""
-	res = glr_points(info, W, H)
-	if res is None:
+	xy = np.stack([cx * W + dx * c - dy * s, cy * H + dx * s + dy * c], 1).astype(np.float32)
+	sigma = np.sqrt(np.maximum(v[5 + 2 * GLR_POINTS:5 + 3 * GLR_POINTS], 0)).astype(np.float32)
+	if not gnm_mask.track_quality(sigma):
 		return None
-	xy, sigma = res
-	side = float(info[1, 'roi_w']) * W  # the crop is square in pixels
-	return {'xy': xy, 'sigma': sigma * side / GLR_SIZE, 'width': W, 'height': H}
+	box = gnm_mask.next_box(xy, W, H)
+	if box is not None:
+		_set(comp, 'gnm_box', (box, td.absTime.seconds))
+	res = xy, sigma, sigma * float(w) * W / GLR_SIZE
+	_set(comp, 'gnm_glr_last', res)
+	return res
 
 
 def cook_glr_points(scriptOp, comp, info, src):
-	"""730 x 1 texture: per point (x, y) in pixels bottom-up, sigma (ROI px), 1; texel 729 the points'
+	"""730 x 1 texture: per point (x, y) in `src`'s pixels bottom-up, sigma (ROI px), 1; texel 729 the points'
 	bounding box (x0, y0, x1, y1) padded, so the drawing shader skips everything outside it."""
 	a = np.zeros((1, GLR_POINTS + 1, 4), np.float32)
 	a[0, GLR_POINTS] = (1, 1, 0, 0)  # empty box: nothing drawn
-	res = glr_points(info, src.width, src.height) if src is not None else None
+	res = _get(comp, 'gnm_glr_last') if info.numRows > 1 else None
 	if res is not None:
-		xy, sigma = res
+		xy, sigma, _ = res
+		xy = xy * (src.height / max(1, camera(comp)[2]))  # drawn at the output's size
 		a[0, :GLR_POINTS, 0] = xy[:, 0]
 		a[0, :GLR_POINTS, 1] = src.height - xy[:, 1]
 		a[0, :GLR_POINTS, 2] = sigma

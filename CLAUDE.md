@@ -9,7 +9,7 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
 
 | Path | What |
 |---|---|
-| `td-native-inference-dev.toe` | **The dev project, where agents work** (gitignored; TD saves it incrementally, so the open file is often `-dev.N.toe`). `td-native-inference.toe` (tracked) is the public showcase: VisionDemo, AudioDemo and PersonSplitDemo linked from `tox/demos/`, the bridge and a note. Rebuild it from scratch with `scripts/lab/build_public_toe.ps1` (close any TD that has it open), never by editing the dev file into it. In the dev project: `/project1/WrapperLab`: the generated standalone wrappers on a test image (audio wrappers on `audio_source`, a speech clip in `build/`; text to speech on `text_source`). `/project1/VisionDemo` and `/project1/AudioDemo`: the generated workbenches (one toggle per model); `/project1/Components`: the hand-built components (Relight, Projector Map, Capsule Matte, Latency Loop, Lead Check); `/project1/Demos`: the hand-built demos (private, see below), one camera in. `/project1/AudioLab`: MediaPipe Audio CHOP tests and the caption chain (`scripts/lab/build_captions.py`). `/project1/GNM`: the GNM Head lab ([docs/GNM.md](docs/GNM.md), `scripts/lab/build_gnm.py`). `/project1/startup` puts `python/` on `sys.path`. The demos and labs are external toxes in `private/` (below) |
+| `td-native-inference-dev.toe` | **The dev project, where agents work** (gitignored; TD saves it incrementally, so the open file is often `-dev.N.toe`). `td-native-inference.toe` (tracked) is the public showcase: VisionDemo, AudioDemo and PersonSplitDemo linked from `tox/demos/`, the bridge and a note. Rebuild it from scratch with `scripts/lab/build_public_toe.ps1` (close any TD that has it open), never by editing the dev file into it. In the dev project: `/project1/WrapperLab`: the generated standalone wrappers on a test image (audio wrappers on `audio_source`, a speech clip in `build/`; text to speech on `text_source`). `/project1/VisionDemo` and `/project1/AudioDemo`: the generated workbenches (one toggle per model); `/project1/Components`: the hand-built components (Relight, Projector Map, Capsule Matte, Latency Loop, Lead Check); `/project1/Demos`: the hand-built demos (see below), one camera in. `/project1/AudioLab`: MediaPipe Audio CHOP tests and the caption chain (`scripts/lab/build_captions.py`). `/project1/GNM`: the GNM Head lab ([docs/GNM.md](docs/GNM.md), `scripts/lab/build_gnm.py`). `/project1/startup` puts `python/` on `sys.path`. The demos and labs are external toxes in `private/` (below) |
 | `wrappers/<Model>.json` | One spec per model tox: custom OP type, presets, output kind, tracker mode, and the curated parameters the wrapper exposes |
 | `cpp/OnnxTOP/`, `cpp/MediaPipeTOP/`, `cpp/MediaPipeCHOP/` | Plugin sources. MediaPipeTOP also compiles `../OnnxTOP/src/Kernels.cu`, so keep them side by side. MediaPipeCHOP (audio: classify, transcribe) loads `libmediapipe.dll` from next to itself |
 | `cpp/Tracking/` | The tracker in C++ (`docs/TODO-tracking-cpp.md`): the core, the Tracker DAT (`TrackerDAT.dll`, every wrapper's tracker) and `tracker_replay.dll` for the replay tests. Its own output is the reference: `tests/test_tracking_replay.py` / `test_tracking_extras.py` replay the fixtures in `tests/data/tracking/`, `tests/test_joint_gate.py` checks the joint gate; after a deliberate change regenerate with `--golden` and review the diff |
@@ -17,7 +17,7 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
 | `cpp/Puppet/` | The puppet solver in C++ (`docs/PUPPETS.md`): the core, the Puppet CHOP (`PuppetCHOP.dll`, MixamoPuppet's solver; it reads the rig from a `rest_pose` table that `puppet_runtime.capture_rest` fills) and `puppet_replay.dll`. Tested against its own stored output: `tests/test_puppet_cpp.py` (`--golden` to regenerate, then review) |
 | `plugins/` | Build output. On Windows this *is* the project's `Plugins/` folder, so TD registers the custom OPs (`OnnxTOP`, `MediapipeTOP`, `MediapipeaudioCHOP`, `TrackerDAT`, `PuppetCHOP`) from it at startup. `onnxtop_tool.exe` must sit next to `OnnxTOP.dll`, `libmediapipe.dll` next to `MediaPipeTOP.dll` / `MediaPipeCHOP.dll`. Gitignored |
 | `models/mediapipe/`, `models/onnx/<model>/` | Model files, gitignored. Sources and licenses: `models/README.md` |
-| `python/` | Build-time and runtime Python, no per-frame tracking (that's C++; the Python tracker and puppet solver were deleted Nov 13, 2026). `wrapper_builder.py` builds/exports wrappers; `tracking_pars.py` is the tracker COMP's Setup / Tracking pages as data (keep it in step with `cpp/Tracking`'s parameters); `mediapipe_skeletons.py` is the skeletons as data (`cpp/Tracking/tools/gen_skeletons.py` generates the C++ header from it); `wrapper_runtime.py` is embedded in each wrapper. `puppet_builder.py` + `puppet_runtime.py` build / run the `MixamoPuppet` tox (`scripts/build_puppet_tox.py`; the exported tox has no character: Mixamo's license). `tox/components/HandsGeometry.tox`: the geometry network is authored in the lab's `/project1/PuppetLab/HandsGeometry` (edit it there), `scripts/build_hands_tox.py` adds the render rig and exports. |
+| `python/` | Build-time and runtime Python, no per-frame tracking (that's C++; the Python tracker and puppet solver were deleted Nov 13, 2026). `wrapper_builder.py` builds/exports wrappers; `tracking_pars.py` is the tracker COMP's Setup / Tracking pages as data (keep it in step with `cpp/Tracking`'s parameters); `mediapipe_skeletons.py` is the skeletons as data (`cpp/Tracking/tools/gen_skeletons.py` generates the C++ header from it); `wrapper_runtime.py` is embedded in each wrapper. `puppet_builder.py` + `puppet_runtime.py` build / run the `MixamoPuppet` tox (`scripts/build_puppet_tox.py`; the exported tox has no character: Mixamo's license). `gnm_body.py` + `gnm_body_runtime.py` + `gnm_body_builder.py`: the `GNMBodyPuppet` tox, Google's GNM Body on the same solver (`scripts/build_gnm_body_tox.py`; [docs/PUPPETS.md](docs/PUPPETS.md#gnm-body)). `tox/components/HandsGeometry.tox`: the geometry network is authored in the lab's `/project1/PuppetLab/HandsGeometry` (edit it there), `scripts/build_hands_tox.py` adds the render rig and exports. |
 | `tox/shared/` | `DebugBB.tox`, `DebugKeypoints.tox`. Instances in the `.toe` reference these files: edit the shared tox, never an instance |
 | `media/` | Test clips used by the `.toe`'s Movie File In TOPs. Gitignored |
 | `docs/learnings/` | Write-ups carried over from haxlib (paths in them are haxlib's) |
@@ -46,17 +46,17 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
   and components wired together). Components and demos other than MixamoPuppet / HandsGeometry
   (own build scripts) and VisionDemo / AudioDemo (generated) are built by hand: in
   `/project1/Components/<Name>` and `/project1/Demos/<Name>`. Edit them there like any network,
-  never in a generator. **Non-public work is private** (the user's IP): the dev project's
-  `/project1/save_private` saves each hand-built demo to `private/demos/<Name>.tox` and each lab (its `LABS`:
-  WrapperLab, PuppetLab, TrackingLab, Components, ...) to `private/labs/<Name>.tox` on project save (untracked),
-  and the `.toe` keeps only the path (Save Backup of External off). Add a new lab to `LABS`. Never commit
-  `private/` or `tox/demos/` beyond the two generated ones and the public
-  `PersonSplitDemo` (an example the user chose to publish; `.gitignore` lists it).
+  never in a generator. **Demos are public** (the user's decision, Jan 1, 2027): `tox/demos/` is tracked. Only the
+  *export* is public: the dev project's `/project1/save_private` keeps working copies in `private/demos/` and, for each lab
+  in its `LABS`, `private/labs/` (untracked: third-party characters, client files, absolute paths), and the `.toe` keeps
+  only the path. Never commit `private/`. `wrapper_builder.publish` empties imported FBX characters and refuses a tox
+  holding a path of this machine; still look for client names and footage yourself. Generated demos: FaceFilterDemo
+  (`scripts/lab/build_face_filter_demo.py`), GNMBodyDemo (`scripts/lab/build_gnm_body_demo.py`, at `/project1`).
   A demo links its components as external toxes (`tox/components/<Name>.tox`). POST
   `scripts/export_hand_built.py` to export both kinds (cuts shared-tox links and file syncs in the
   saved copy, loads the icon); `REFRESH_WRAPPERS = True` first rebuilds the wrappers inside each from
   their specs, keeping position, wires and changed parameters (then save the `.toe`). For the labs and
-  private demos, `scripts/lab/refresh_hand_built.py` does the same safely (PHASE `quiesce`, then `refresh` 60+
+  hand-built demos, `scripts/lab/refresh_hand_built.py` does the same safely (PHASE `quiesce`, then `refresh` 60+
   frames later). A new
   component needs its tox in `release-manifest.json`, a card in `scripts/build_icons.py`'s `DEMOS`
   and a section in `docs/MODELS.md` (Components).
@@ -99,8 +99,8 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
 - **Models unload when off:** OnnxTOP frees a model's GPU memory `Unload After` (30 s) after Active
   goes off, and the wrappers / VisionDemo pulse `Unload` for models that don't cook. Check it with
   `nvidia-smi`'s total memory: the `loaded` info channel goes stale while a wrapper isn't cooking.
-- **Projector tests** (Projector Map, Capsule Matte, Latency Loop, Lead Check; the private
-  `Demos/ProjectionRehearsal`): the components are hand-built in `/project1/Components`, rebuilt from
+- **Projector tests** (Projector Map, Capsule Matte, Latency Loop, Lead Check; the
+  `Demos/BodyProjectionDemo`): the components are hand-built in `/project1/Components`, rebuilt from
   scratch by `scripts/lab/build_projector_map.py` / `build_capsule_matte.py`, exported with
   `scripts/export_hand_built.py`. A demo links them as external toxes, so reloading one resets its
   parameters and calibration (the demo's `mode_logic` re-applies its settings every frame; save

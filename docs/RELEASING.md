@@ -16,7 +16,7 @@ td-native-inference-vX.Y.Z/
     models/manifest.json  models/mediapipe/...  models/asr/...  models/onnx/...
   tox/                      the model toxes; components/ (MixamoPuppet, HandsGeometry, Relight, PersonSplit,
                             DepthParallax)
-                            and demos/ (VisionDemo, AudioDemo, PersonSplitDemo)
+                            and demos/ (VisionDemo, AudioDemo, PersonSplitDemo, RelightDemo)
   README.md  docs/MODELS.md  docs/MANUAL.md  LICENSE  NOTICE  CHANGELOG.md  VERSION  release.json
 ```
 
