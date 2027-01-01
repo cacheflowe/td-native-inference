@@ -1,117 +1,61 @@
 # TODO: td-native-inference
 
-## Status (Nov 14, 2026)
+## Status (Jan 1, 2027)
 
-v0.5.0 published Nov 13. It ships:
-- 14 video toxes plus VisionDemo, and three audio toxes plus AudioDemo;
-- MixamoPuppet and HandsGeometry;
-- five plugins: OnnxTOP, MediaPipeTOP, MediaPipeCHOP, TrackerDAT and PuppetCHOP.
+v0.7.0 published Dec 2 (CHANGELOG dated Dec 1). It ships:
+- 15 video toxes (PaddleOCR Text Reader new) plus VisionDemo, three audio toxes plus AudioDemo;
+- MixamoPuppet (foot lock, leg IK) and HandsGeometry; PersonSplit and the public PersonSplitDemo;
+- six plugins: OnnxTOP, MediaPipeTOP, MediaPipeCHOP, TrackerDAT, PuppetCHOP and `modelfetch.exe`.
+- Models download themselves (`models/manifest.json`, a status card on the node, Accept License for
+  AGPL / GPL / non-commercial); nothing loads at project open (Active On Start); unused ONNX models
+  unload after `Unload After`.
 
-Unreleased (CHANGELOG): NeuFlow v2 optical flow, the Relight component, models / components / demos
-in three folders (hand-built components and demos: `scripts/export_hand_built.py`; demos are private),
-VisionDemo's Show menu and DAViD depth output.
+Unreleased: see CHANGELOG (the unload crash fix, Depth Parallax, GNM Body Puppet with its AR add-ons, FaceFilterDemo, more
+public demos). `fetch_models.ps1` / `.cmd` are gone: each tox downloads its own model (`modelfetch.exe`).
 
-Every tox's tracking runs in C++ on the Tracker DAT ([docs/TODO-tracking-cpp.md](docs/TODO-tracking-cpp.md)),
-and video toxes have a Performance page. Everything is generated from `wrappers/*.json`. Releases
-follow [docs/RELEASING.md](docs/RELEASING.md), and the history is in [CHANGELOG.md](CHANGELOG.md) and git.
-Performance lessons: [docs/learnings/td-cook-performance.md](docs/learnings/td-cook-performance.md).
+Every tox's tracking runs in C++ on the Tracker DAT ([docs/TODO-tracking-cpp.md](docs/TODO-tracking-cpp.md)).
+Everything is generated from `wrappers/*.json`. Releases follow [docs/RELEASING.md](docs/RELEASING.md);
+history in [CHANGELOG.md](CHANGELOG.md) and git. Performance lessons:
+[docs/learnings/td-cook-performance.md](docs/learnings/td-cook-performance.md).
 
 ## Now
 
-**Order (agreed Nov 18), driven by the client projects:**
-1. **The delete-a-running-wrapper crash** (below). Show safety first.
-2. ~~**PersonSplit**~~ done Nov 19: `slot` column in the Tracker DAT (Segment mode),
-   `components/PersonSplit.tox` (preview, one picked person, cutouts / mattes as 2D arrays, body
-   index, slots CHOP) and the public `demos/PersonSplitDemo.tox` (instanced line-up, spotlight).
-   Built by `scripts/lab/build_person_split.py` / `build_person_split_demo.py`. Left: a clean-process
-   test of the demo tox; feeding ProjectorMap content per person; slot re-use after a lost track
-   (a person found again gets a new track, so maybe a new slot: re-identify by position?).
-   Lessons: a GLSL TOP binds CHOP array uniforms only for slice 0 of a 2D-array output (pass data
-   as textures); a script can't wire a new GLSL TOP's third input (use its `tops` parameter); a
-   Geometry COMP picks a 2D-array layer with Texture Mode = Transform and W.
-3. **A clean quick-start `.toe` for people who clone the repo**: `examples/QuickStart.toe` (not in
-   the repo root, whose `plugins/` would load the dev build next to an installed release). Built by
-   a script and saved from a fresh TD process, loading toxes from `../tox/`; says up front that it
-   needs a release installed. `td-native-inference.toe` stays the dev project.
-4. **Model manifest** (step 1 of [docs/TODO-model-downloads.md](docs/TODO-model-downloads.md)):
-   `models/manifest.json` with the existing pins, `fetch_models.ps1` reading it. Needed for RTMW3D's
-   fetch entry anyway. In-tox downloads (steps 2-5) later; one downloader (the PS1 with `-Model` and
-   `-ProgressFile`, started by the tox), never an automatic download.
-5. **Release** the unreleased work (Unload, 5D inputs, decoder fixes, agent skills in `skills/`).
-   Before it: cap or gate `onnxtop-lifecycle.log`, which grows without limit in users' Plugins folders.
-6. **Parked Nov 19: RTMW3D / RTMW / RTMPose.** The 3D loses to Holistic (arm depth), the weights aren't
-   licensed for commercial use (see the RTMW3D item below), and Holistic GPU already covers multi-person
-   whole body. Code kept (Pose Crops, converter fixes, `wrappers/RTMW.json` untracked). Was: (Nov 19: `tests/data/tracking/rtmw_dancer` is one frame repeated, so record
-   moving clips first; it does show the feet fault: ankles cut off at the bottom edge, world
-   `foot_index` 0.29 m above the hips) fix the three known faults (inverted out-of-frame feet, arms
-   behind the torso, head yaw), then score against Holistic GPU on recorded clips (jitter, cost with
-   5+ people). Continue only where it wins (crowds, 133 points). RTMPose-m 2D wrapper as a cheap side win.
-7. In-tox model downloads; the performer-projection items (LeadCheck tuning, BodySpace) slot in
-   around 2-3.
+**Order (agreed Dec 21):**
+1. **GNM demos:** host the model files (`models-v1`), then a live camera test of GNMBodyDemo and FaceFilterDemo, the body's
+   posture fixes checked inside TouchDesigner, and a better fit on fast moves. Open work: [docs/TODO-GNM.md](docs/TODO-GNM.md).
+2. ~~**The delete-a-running-wrapper crash**~~ fixed (below).
+3. **Performer projection:**
+   Lead Check tuning, the lead, BodySpace.
+4. **Next release (v0.8.0):** the Blender-armature fix and whatever of 1-2 is public. Before it: cap or
+   gate `onnxtop-lifecycle.log`, which grows without limit in users' Plugins folders.
 
-- [x] **The puppet solver in C++** (phase 6 of the tracker plan). Design and steps:
-      [docs/PUPPETS.md](docs/PUPPETS.md#the-c-solver-phase-6-of-todo-tracking-cppmd).
-      - Done (Nov 13): `cpp/Puppet` and `PuppetCHOP.dll`, identical to the Python solver offline and
-        in the PuppetLab. `tox/components/MixamoPuppet.tox` is regenerated on it, with no Python solver inside
-        (35 → 22 KB).
-      - Left: a fresh-process check of the tox (at the next release's package test).
-      - Done (Nov 13, C++ only): landmark smoothing, hand-roll smoothing and knee limits
-        ([docs/PUPPETS.md](docs/PUPPETS.md#smoothing-and-limits)).
-      - Next: side-on flip rejection (needs a recorded side-on clip first) and arm-twist limits.
-- [x] Python is no longer the reference (Nov 13): the fixtures hold the C++ tracker's and puppet's
-      own output (`--golden`), the Python comparison labs are gone.
-- [x] Deleted the Python tracker, the Python puppet solver and `holistic_onnx.py` (Nov 13): the
-      Tracking pages come from `python/tracking_pars.py`, the recorder runs the Tracker DAT, the
-      PuppetLab has only the C++ solver.
-- [x] **DAViD: depth alone in the VisionDemo** (Nov 13): the Show menu, and its depth as TOP 3.
-- [x] **NeuFlow v2** (Nov 13): a frame-pair mode in OnnxTOP, `NeuFlowV2.tox` in the Optical Flow
-      TOP's format, cut detection, smoothing and a noise floor. Unreleased.
-- [x] **Relight** (Nov 13-14): the Relight component (two point / spot lights following the hands on
-      DAViD's outputs) and a private RelightDemo; models / components / demos in three folders.
-- [ ] **Fix the TD crashes around our nodes** (Nov 18). Write-up and evidence:
-      [docs/learnings/td-crashes.md](docs/learnings/td-crashes.md). The one that reproduces: deleting a
-      running OnnxTOP wrapper that feeds a live network (RVM wired to Projector Map) takes TD down,
-      on the unload build and on the Nov 17 build, so it predates the unload work. A scratch wrapper
-      with no consumer, or the same one disconnected / off / unloaded, deletes fine. Workaround:
-      `wrapper_builder.remove(comp)`.
-      - [x] Documented: reproduction table, other crashes on record, how to capture the next one.
-      - [x] Added `plugins/onnxtop-lifecycle.log` (create, each destroy stage, unload) and
-            `scripts/enable_td_dumps.ps1` (WER full dumps, needs an elevated shell).
-      - [x] Reproduced in a throwaway TD (Nov 18), 3 of 3 runs: `tests\run_clean_wrapper.ps1 -CaseDir
-            build\crash-repro -Wrapper RVM -Image media\dancer.mp4 -Models models\onnx\rvm\rvm_mobilenetv3_fp32.onnx
-            -LocalPlugins -DeleteWhileRunning` (RVM on a clip, a GLSL TOP consuming it, delete, keep cooking).
-            Exit code 0xC0000409 (fast-fail, same as the 11:08 crash), no dump, no WER event. The log ends at
-            "destroy: releasing the ONNX session": it is **our teardown**, inside the session / engine release.
-      - [ ] Run the traced build (`release()` steps and CUDA error state per stage; built, needs one Allow
-            click in the test TD for the new `OnnxTOP.dll`) to see which release step dies and whether CUDA
-            already holds a sticky error.
-      - [ ] Fix from what the log shows (see "What to fix" in the write-up): teardown order,
-            `cudaDeviceSynchronize()` before freeing, the plain CUDA provider's release with RVM's state.
-      - [ ] Minimal repro in the wrapper lab so the fix has a test, and check `remove()` end to end.
-      - [ ] Unexplained exits (Nov 12 twice, Nov 17 three times in TensorRT builds, Nov 18 11:08
-            `ucrtbase` `0xc0000409`): the dumps above should catch the next one. This machine has two
-            unstable P-cores, so some may be hardware.
-- [ ] **Next release (v0.6.0):** NeuFlow, the Relight component and the folder move are unreleased;
-      follow docs/RELEASING.md (the package test also covers MixamoPuppet's fresh-process check).
-- [ ] **Unload models when they aren't in use** (Nov 18): OnnxTOP kept a model's GPU memory after
-      Active went off. OnnxTOP has `Unload After (s)` (default 30, 0 = never) and an `Unload` pulse;
-      wrappers expose both and pulse Unload (inference and a nested `detector`) from a watcher
-      (`unload_watch`) and VisionDemo's `model_controls`, since an off model doesn't cook. Not for the
-      MediaPipe nodes (CPU). Works in VisionDemo (Nov 18, 6 s delay; check with `nvidia-smi`, since the
-      `loaded` info channel goes stale while a wrapper isn't cooking):
-      - [x] Rebuilt VisionDemo / AudioDemo (`DEMO = True`, `WRAPPERS = False`) on the new `OnnxTOP.dll`.
-      - [x] On then off frees the memory after the delay: DAViD multi-task ~1000 MB, Holistic GPU ~350
-            (its nested detector too), NeuFlow ~140, Yolo26Pose ~300. The first run missed models that
-            didn't cook and nested detectors; fixed.
-      - [x] Off then on within the delay keeps the session (no drop, no reload).
-      - [x] Off while loading: cancelled and unloaded cleanly, no stall.
-      - [x] Reload after unload works; DAViD multi-task takes ~17 s from the cached TensorRT engine.
-      - [x] The `Unload` pulse reaches a node whose COMP isn't cooking.
-      - [x] Rebuilt the 18 OnnxTOP wrappers (`NAMES` in batches of 3-4) so `tox/*.tox` have Unload After /
-            Unload and `unload_watch`; the lab test passes on all.
-      - [x] Standalone wrapper (cooking on): Active off unloads after the delay (DAViD Matte ~400 MB).
-      - [ ] RVM: its recurrent state after a reload; Auto provider off during the CUDA -> TensorRT upgrade.
-      - [ ] Decide the default delay (30 s is a guess; reloads are 5-20 s); a MediaPipe equivalent if RAM matters.
+**Later, not urgent:**
+- **Scope: computer vision** (decided Dec 21). Generative image models (StreamDiffusion) are out of scope: existing TOPs cover them
+  (the community Stream Diffusion TOP, dotsimulate's StreamDiffusionTD), and our outputs (depth, mattes, pose)
+  can feed theirs.
+- **ObjectPose** ([docs/TODO-object-pose.md](docs/TODO-object-pose.md)): live 6-DoF tracking of a known
+  object; FoundationPose vs Point2Pose spike first.
+- **OCR follow-ups** ([docs/TODO-ocr.md](docs/TODO-ocr.md)): PaddleOCR shipped in v0.7.0 (OnnxTOP OCR
+  mode, rotated boxes and text in DebugBB). Left, if needed: multi-language presets (phase 4), a
+  recognize interval or less read-back (phase 5).
+- **Mocap improvements** ([docs/TODO-mocap-improvements.md](docs/TODO-mocap-improvements.md)): foot lock
+  and leg IK are done; the rest in that doc's order.
+- **PersonSplit:** a clean-process test of the demo tox; ProjectorMap content per person; slot re-use
+  after a lost track (re-identify by position?).
+- **Puppet:** side-on flip rejection (needs a recorded side-on clip first) and arm-twist limits.
+- **RTMW3D / RTMW / RTMPose, parked Nov 19:** the 3D loses to Holistic (arm depth), the weights aren't
+  licensed for commercial use, Holistic GPU already covers multi-person whole body. Code kept.
+- **A clean starter `.toe`:** partly answered by the public `td-native-inference.toe`
+  (`scripts/lab/build_public_toe.ps1`); see Housekeeping.
+
+**Open from November:**
+- [x] **Fix the TD crash when a model unloads or a running wrapper is deleted** (fixed Dec 30, retested Jan 1, 2027):
+      [docs/learnings/td-crashes.md](docs/learnings/td-crashes.md). v0.7.0 still has it: it goes out with the next release.
+      - [ ] Unexplained exits: the dumps (`scripts/enable_td_dumps.ps1`) should catch the next one. Two
+            unstable P-cores on this machine, so some may be hardware.
+- [ ] **Unload follow-ups:** RVM's recurrent state after a reload and the Auto provider during the
+      CUDA -> TensorRT upgrade; decide the default delay (30 s is a guess; reloads are 5-20 s); a
+      MediaPipe equivalent if RAM matters.
 
 ## Speed
 

@@ -265,8 +265,7 @@ the switches and the status; `docs/MODEL-DOWNLOADS.md` explains it):
 - Every other model over about 20 MB downloads on its own the first time its tox runs: Depth Anything
   V2 and 3, Depth Clean, DAViD, MODNet, HSEmotion, NeuFlow v2, Speech to Text (Moonshine, or Whisper
   when you choose it) and Text to Speech (the Kokoro voice). The README lists the sizes.
-- `fetch_models.cmd` in the installed folder downloads them all ahead of time (an offline show
-  machine); it asks before each licensed one and before DAViD's 2.3 GB.
+- For an offline show machine, copy the `models\` folder over from a machine where the toxes have downloaded them.
 - The rest is in the zip: the MediaPipe models, Holistic GPU's landmark models, MoveNet, YuNet,
   PaddleOCR and the sound classifier. Model licenses are in [NOTICE](../NOTICE).
 
@@ -335,7 +334,7 @@ columns. Choosing between similar ones:
   `Documents\Derivative\Plugins\` and one in a `Plugins` folder next to your `.toe`. Keep one and
   restart.
 - **"Model not found ... Looked for models/..."**: the model file is not in the installed
-  `models\` folder. The tox's **Download** page fetches it (or run `fetch_models.cmd`, then
+  `models\` folder. The tox's **Download** page fetches it (then
   pulse **Reload** on the tox).
 - **The first cook is slow, or the frame rate is low at first, and then it improves:** the
   TensorRT engine is building ([section 4](#4-speed-and-latency)): the node shows a card with the time

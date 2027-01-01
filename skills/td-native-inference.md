@@ -144,4 +144,4 @@ Read the real names from the COMP instead of guessing:
 - Don't run per-frame Python over `out_tracks` when a Select CHOP of `out_channels` does the job; the
   tracker is already C++.
 - Don't assume a model file exists: YOLO26, RVM, DAViD, DepthART, Depth Anything 3 and the TTS voice
-  are fetched separately. A "Model not found" error means run `fetch_models` (setup skill).
+  are downloaded by their tox on first run. A "Model not found" error means use the tox's Download page (setup skill).

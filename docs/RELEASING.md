@@ -12,7 +12,6 @@ One zip, `td-native-inference-vX.Y.Z.zip`, with a single top folder:
 td-native-inference-vX.Y.Z/
   td-native-inference/      <- users copy this into Documents/Derivative/Plugins/
     OnnxTOP.dll  onnxtop_tool.exe  MediaPipeTOP.dll  MediaPipeCHOP.dll  TrackerDAT.dll  PuppetCHOP.dll  libmediapipe.dll  modelfetch.exe
-    fetch_models.cmd        (optional: downloads every model ahead of time; the toxes download their own)
     models/manifest.json  models/mediapipe/...  models/asr/...  models/onnx/...
   tox/                      the model toxes; components/ (MixamoPuppet, HandsGeometry, Relight, PersonSplit,
                             DepthParallax)

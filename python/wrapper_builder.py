@@ -913,7 +913,7 @@ def _build_download(comp, spec, plugin):
 		manifest.text = json.dumps({'models': [entry]}, indent=1)
 		_synced_dat(comp, 'model_download', 'python/model_download.py')
 	page = comp.appendCustomPage('Download')
-	# A license to agree to (terms) gates the download; an accept entry without terms is only fetch_models.ps1's prompt
+	# A license to agree to (terms) gates the download; an accept entry without terms is only a prompt
 	# before a large download (model_download.license_gate, the same rule).
 	accept = entry.get('accept') if (entry.get('accept') or {}).get('terms') else None
 	if accept:

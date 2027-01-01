@@ -50,8 +50,9 @@ image, tables with stable track ids, and CHOP channels. More detail on each:
    | Speech to Text (Moonshine; Whisper when chosen) | 30 / 42 MB | | | |
    | Text to Speech (the Kokoro voice) | 295 MB | | | |
 
-   For an offline machine, double-click `fetch_models.cmd` in the installed folder once: it downloads all of them
-   (asking before each licensed one and before DAViD's 2.3 GB).
+   There is no separate download step or script: opening a tox (and ticking **Accept License** where one is needed) is all it takes.
+   **Offline machine:** download the models on a machine with internet (open each tox you need), then copy that machine's
+   `Documents\Derivative\Plugins\td-native-inference\models\` folder over to the same place on the offline one.
 
 Keep the `tox` folder wherever you like, for example next to your projects.
 
@@ -108,8 +109,8 @@ Components build on the models' outputs; they have no model inside (`tox/compone
 | **Hands Geometry** | MediaPipe Hands' joints DAT | Draws tracked hands as 3D spheres and cylinders (a POP plus a render). Needs TouchDesigner 2025 or later. |
 | **Relight** | DAViD Depth + Normals + Matte's TOPs, optionally MediaPipe Hands' tracks DAT | Relights a person with two colored point lights or spotlights that can follow their hands (PBR or simple shading). See [docs/MODELS.md](docs/MODELS.md#relight-componentsrelighttox). |
 | **Person Split** | YOLO26 Segmentation's Instances matte and tracks | A cutout and a matte per person (texture arrays), one picked person, a Kinect-style body index and a slots CHOP for instancing. See [docs/MODELS.md](docs/MODELS.md#person-split-componentspersonsplittox). |
-
 | **Depth Parallax** | an image or video + its depth (live from any depth model, or a baked file) | Moves a virtual camera over a flat picture in real time: 2.5D parallax, dolly, depth of field. Inspired by [DepthFlow](https://github.com/BrokenSource/DepthFlow). See [docs/MODELS.md](docs/MODELS.md#depth-parallax-componentsdepthparallaxtox). |
+
 ## Demos
 
 `tox/demos/VisionDemo.tox` and `tox/demos/AudioDemo.tox` put every video or audio model on a toggle,
@@ -153,7 +154,7 @@ frame rate meanwhile); after that it loads in seconds.
 - **No sound from text to speech**: **Play Audio** (Output page) uses the default audio device; to
   pick a device, turn it off and wire CHOP 1 into your own Audio Device Out.
 - **"Model not found ... Looked for models/... in the project folder and in ..."**: the model isn't
-  in the installed `models\` folder. The tox's **Download** page fetches it (or run `fetch_models.cmd`).
+  in the installed `models\` folder. The tox's **Download** page fetches it.
 - **ONNX models run on CUDA with a TensorRT warning**: the engine is still building (the node
   shows a **BUILDING TENSORRT ENGINE** card, and **Acceleration** on the Model page says so), or an NVIDIA Background TOP loaded its own TensorRT first in this
   session; see [cpp/OnnxTOP/README.md](cpp/OnnxTOP/README.md).
@@ -200,8 +201,7 @@ powershell -ExecutionPolicy Bypass -File scripts\plugins.ps1 install   # copy th
 powershell -ExecutionPolicy Bypass -File scripts\plugins.ps1 status    # show which binaries are installed, set aside and built locally
 ```
 
-Only the compiled files move. The installed `models\` folder stays where it is; the toxes (or
-`fetch_models.ps1`) fill it. `dev` puts the installed binaries in `Documents\Derivative\td-native-inference.disabled\`.
+Only the compiled files move. The installed `models\` folder stays where it is; the toxes fill it. `dev` puts the installed binaries in `Documents\Derivative\td-native-inference.disabled\`.
 After `install`, TouchDesigner asks you to allow the new DLLs on its next launch. Run `dev` again
 before reopening the dev project.
 

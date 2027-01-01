@@ -85,7 +85,7 @@ def destination(exe):
 
 def license_gate(entry):
 	"""The accept entry when it carries license terms (the tox asks for Accept License). Without terms it is only
-	fetch_models.ps1's "are you sure?" before a large download, and the tox downloads by itself."""
+	an "are you sure?" before a large download, and the tox downloads by itself."""
 	accept = entry.get('accept')
 	return accept if accept and accept.get('terms') else None
 

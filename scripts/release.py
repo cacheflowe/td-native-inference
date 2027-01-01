@@ -30,7 +30,7 @@ VERSIONED_PLUGINS = {'plugins/OnnxTOP.dll', 'plugins/MediaPipeTOP.dll', 'plugins
 MODEL_SUFFIXES = ('.onnx', '.task', '.tflite', '.litertlm')
 # Small tracked files beside the models: the README, the download manifest, OCR dictionaries.
 MODEL_DATA_SUFFIXES = ('.md', '.json', '.txt')
-# Licenses that don't allow bundling in this Apache-2.0 package (fetch_models.ps1 gets them).
+# Licenses that don't allow bundling in this Apache-2.0 package (their toxes download them).
 BLOCKED_MODELS = ('yolo', 'rvm')
 
 

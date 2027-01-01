@@ -1,5 +1,5 @@
 {
-	"about": "Models that are not in the release zip (or are, but a source checkout downloads). Read by scripts/fetch_models.ps1 and by each wrapper tox (its slice, docs/MODEL-DOWNLOADS.md). Every file is pinned and checked by SHA-256. bundled: the release zip already has it. accept with terms: the license needs agreeing to first (the tox shows Accept License, the script asks); accept without terms: only the script asks first (a large download). auto: the wrapper downloads it by itself; otherwise the user pulses Download Model.",
+	"about": "Models that are not in the release zip (or are, but a source checkout downloads). Read by each wrapper tox (its slice, docs/MODEL-DOWNLOADS.md). Every file is pinned and checked by SHA-256. bundled: the release zip already has it. accept with terms: the license needs agreeing to first (the tox shows Accept License, the script asks); accept without terms: only the script asks first (a large download). auto: the wrapper downloads it by itself; otherwise the user pulses Download Model.",
 	"models": [
 		{
 			"id": "yolo26",

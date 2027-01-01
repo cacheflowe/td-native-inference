@@ -28,7 +28,6 @@ plugins/modelfetch.exe        cpp/ModelFetch: the downloader, its own process
 | Downloader | `cpp/ModelFetch` → `modelfetch.exe`, built by `cpp\ModelFetch\build.cmd`, ships next to the plugin DLLs | Streams each file, resumes, verifies, renames. A separate process, so a slow network or a 2 GB hash can't stall or crash TouchDesigner. |
 | In-tox module | `python/model_download.py`, embedded in each wrapper as the `model_download` DAT | Checks for the files, starts and polls the downloader, drives the Download page and the node's card. Does no heavy work: file existence checks, one `Popen`, one small JSON read per poll. |
 | Builder | `python/wrapper_builder.py`: `_model_entry`, `_build_download`, `_wire_download_viewer` | At build time embeds this wrapper's files (`model_manifest` DAT), builds the page, the callbacks and the card. |
-| Batch script | `scripts/fetch_models.ps1` | Reads the same manifest to download everything ahead of time (`-DryRun` lists what is missing). |
 
 ## What a wrapper downloads
 
@@ -137,8 +136,7 @@ machine without the VC++ redistributable.
 2. **Add it to `models/manifest.json`**: a new model entry, or a file on an existing one. Fields: `id`, `name`, `wrappers`
    (wrapper names), `license`, `bundled` (in the release zip), `auto` (starts by itself), `accept` (`switch`, `prompt`,
    `terms` for AGPL, GPL or non-commercial models: the tox shows Accept License and the user must agree first; without
-   `terms` it is only `fetch_models.ps1`'s prompt before a large download, as for DAViD), `skip_switch`, `files`. If you add a switch for
-   `fetch_models.ps1`, add the `param` there too.
+   `terms` it only asks before a large download, as for DAViD), `skip_switch` (unused since the batch script went), `files`.
 3. **Point the wrapper's spec at it**: the `preset` `Model` value (and any others, like OCR's recognizer and dictionary) must
    be `models/<the manifest path>`. A file a parameter can be switched to (Speech to Text's Whisper) goes in the spec's
    `download_files`: it is embedded too, and only the files the plugin's parameters point at download.
@@ -151,7 +149,6 @@ machine without the VC++ redistributable.
 
 ## Testing
 
-- `fetch_models.ps1 -DryRun` against an empty install-style folder shows everything that would download.
 - Move a model file aside, then load the exported tox (`tox/<Name>.tox`) into a project and watch it: the card, the status text,
   then Model Ready. This is how PaddleOCR was tested. The files came back byte-identical.
 - `tests/test_model_manifest.py` (no TouchDesigner needed).
@@ -159,10 +156,9 @@ machine without the VC++ redistributable.
 ## Not done yet
 
 - **Text to speech (Kokoro):** the audio wrappers take their model path from the plugin's own default, not the spec's preset, and
-  have their own load flow, so MediaPipe Text to Speech has no Download page yet. `fetch_models.cmd` still works for it.
+  have their own load flow, so MediaPipe Text to Speech has no Download page yet. 
 - **The demos** (VisionDemo, AudioDemo) show each wrapper's own card; there is no one button that downloads everything.
 - **A clean-install test** with no models at all (`tests/run_clean_wrapper.ps1`).
-- `fetch_models.ps1` still downloads with `Invoke-WebRequest` (no resume); it could call `modelfetch.exe`.
 
 ## Troubleshooting
 

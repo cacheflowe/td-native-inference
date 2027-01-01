@@ -21,10 +21,9 @@ You can check, copy, download and explain. These steps belong to the user; ask, 
   kill a TD process yourself (unsaved work, and a show machine may be live).
 - **Clicking Allow.** On the first launch after an install or update, TD asks permission to load each
   DLL. Only the user can click it.
-- **Accepting model licenses.** `fetch_models` asks before YOLO26 (AGPL-3.0), Robust Video Matting
-  (GPL-3.0), DAViD and DepthART (non-commercial weights). Don't pass the `-Accept*` switches unless the
-  user has said yes to that specific license; they carry obligations for a distributed or commercial
-  project.
+- **Accepting model licenses.** A tox asks before downloading YOLO26 (AGPL-3.0), Robust Video Matting
+  (GPL-3.0), DAViD and DepthART (non-commercial weights). Don't accept for the user: they carry
+  obligations for a distributed or commercial project.
 
 ## Requirements
 
@@ -43,7 +42,6 @@ Documents\Derivative\Plugins\td-native-inference\
     OnnxTOP.dll  onnxtop_tool.exe          (the .exe must sit next to OnnxTOP.dll: it builds TensorRT engines)
     MediaPipeTOP.dll  MediaPipeCHOP.dll  libmediapipe.dll   (libmediapipe.dll next to both)
     TrackerDAT.dll  PuppetCHOP.dll
-    fetch_models.cmd  fetch_models.ps1
     models\mediapipe\  models\onnx\<model>\  models\asr\  models\tts\
 ```
 
@@ -59,9 +57,8 @@ machine). Use one location per machine, never both: TD loads two copies of each 
 2. Copy its `td-native-inference` folder into `Documents\Derivative\Plugins\` (create `Plugins` if
    missing). Resolve Documents with `[Environment]::GetFolderPath('MyDocuments')`; it is often
    redirected to OneDrive, so don't assume `C:\Users\<name>\Documents`.
-3. Optional models, from the installed folder: `fetch_models.cmd` (double-click) or
-   `powershell -ExecutionPolicy Bypass -File fetch_models.ps1`. It downloads pinned, SHA-256-checked
-   files and skips ones already present:
+3. Optional models download by themselves the first time a tox runs (its Download page and status card;
+   pinned, SHA-256-checked). For an offline machine, copy a `models\` folder from one that has them:
 
    | Model | Toxes | Size | License |
    |---|---|---|---|
@@ -71,11 +68,6 @@ machine). Use one location per machine, never both: TD loads two copies of each 
    | DAViD | DAViDNormals / Matte / Human | ~2.3 GB | MIT, asks (size) |
    | DepthART | DepthART | ~24 MB | non-commercial, asks |
    | Depth Anything 3 | DepthAnything3 | ~413 MB | Apache-2.0 |
-
-   Switches: `-AcceptAgpl -AcceptGpl -AcceptDavid -AcceptDepthArt` (only with the user's consent),
-   `-SkipYolo -SkipRvm -SkipKokoro -SkipDavid -SkipDepthArt -SkipDepthAnything3`. The prompts use
-   `Read-Host`, so from a non-interactive agent shell either pass the switches the user agreed to plus
-   `-Skip*` for the rest, or ask the user to double-click `fetch_models.cmd`.
 4. Ask the user to restart TD and click **Allow** for each DLL.
 5. Drag a tox from `tox\` into a network, wire a video TOP in, and check it (below).
 
@@ -128,7 +120,7 @@ input/output shapes and recent ONNX Runtime log lines.
 | TD warns plugins were found twice | Two installs visible (Documents and a `Plugins\` next to the `.toe`, or a renamed copy) | Keep one, restart |
 | "Could not load ...\onnxruntime.dll" | TD installed without Public ONNX, or a TD build older than 2025.32302 | Reinstall TD with the Public ONNX option |
 | "onnxruntime.dll X does not provide ORT API version N" | TD's bundled ORT is older than the plugin expects | Update TouchDesigner |
-| "Model not found ... Looked for models/... in the project folder and in ..." | The model wasn't fetched (YOLO26, RVM, DAViD, DepthART, Depth Anything 3, Kokoro), or the update dropped `models\` | Run `fetch_models`, then pulse **Reload** on the tox |
+| "Model not found ... Looked for models/... in the project folder and in ..." | The model wasn't downloaded (YOLO26, RVM, DAViD, DepthART, Depth Anything 3, Kokoro), or the update dropped `models\` | Use the tox's **Download** page, then pulse **Reload** on the tox |
 | Slow or low frame rate for the first minutes, then fine | TensorRT engine building in the background (`trt_building` = 1) | Wait. A few minutes per model; Depth Anything 3 20+ min. Cached in `trt_cache\` next to the model |
 | `tensorrt` stays 0, a warning about running on CUDA | Engine still building; or an NVIDIA Background TOP (or anything else loading its own TensorRT) cooked first this session; RVM is CUDA by design | Restart TD and let the ONNX tox cook first, or avoid that TOP |
 | Each new **Dynamic Size** (`Dynamicsize1/2`) value is slow again | Every input size is its own TensorRT engine | Pick a size and keep it |
