@@ -250,6 +250,7 @@ demos in `tox/demos/`.
 | `MediaPipeTextToSpeech` | text or DAT | Speaks text in 54 voices | CHOP 1 audio; TOP 1 caption; DAT `lines` |
 | `MediaPipeSoundClassifier` | audio CHOP | Recognizes 521 sound classes | CHOP 1 scores, CHOP 2 `<name>_onset`; DAT `top` |
 | `components/Relight` | DAViD Depth + Normals + Matte's TOPs, optional hands tracks | Relights a person with two point / spot lights that can follow the hands | TOP 1 relit, CHOP 1 light positions |
+| `components/DepthParallax` | image + depth, optional camera CHOP | 2.5D parallax: a virtual camera over a picture and its depth (live or baked) | TOP 1 image, TOP 2 depth and filled areas, CHOP 1 camera |
 | `demos/VisionDemo` | video | All video models on toggles | TOP 1 composited overlays |
 | `demos/AudioDemo` | audio, optional DAT | The three audio models on toggles | TOP 1, CHOP 1, DATs |
 

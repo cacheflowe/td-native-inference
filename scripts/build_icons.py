@@ -48,6 +48,7 @@ DEMOS = {
 	'ProjectorMap': ('Projector Map', 'Camera + matte'),
 	'CapsuleMatte': ('Capsule Matte', 'Holistic / Pose joints'),
 	'PersonSplit': ('Person Split', 'YOLO26 Seg, Instances'),
+	'DepthParallax': ('Depth Parallax', 'Any depth model'),
 	'PersonSplitDemo': ('Person Split Demo', 'YOLO26 Seg + Person Split'),
 }
 BROWSERS = [

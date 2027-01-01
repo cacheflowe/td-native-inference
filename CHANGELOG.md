@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Depth Parallax** (`components/DepthParallax.tox`): a virtual camera over a flat image or video and its depth, in
+  real time: slide, dolly, zoom, built-in motion or an XY viewer position, with depth of field, and the background mirrored in
+  behind outlines. Depth is live from any depth model, or a file baked ahead with the new `scripts/bake_depth.py`.
 - **Mixamo Puppet: characters exported from Blender move.** Blender puts the skeleton under its
   armature node, so the Hips weren't the rig's root and the Puppet CHOP drove no bones (the puppet
   stood still while the solver cooked). Load Character now folds the armature's transform into the

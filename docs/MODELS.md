@@ -589,6 +589,59 @@ matched, i.e. which value of the matte's G channel is that person's. Python read
 person; the pixels are all one GLSL shader.
 
 - **TOP 1, preview:** each person tinted in their track color over the dimmed image.
+### Depth Parallax (`components/DepthParallax.tox`)
+Moves a virtual camera over a flat image or video, in real time. The idea comes from
+[DepthFlow](https://github.com/BrokenSource/DepthFlow), which renders it to video files; this is an
+independent implementation that shares no code with it. Inputs:
+1. the image;
+2. its depth, near = bright: TOP 1 of Depth Anything V2 (start here), Depth Anything 3, or a depth
+   camera remapped to near = bright. Not needed with a baked file;
+3. optional: a CHOP. Channels `u` and `v` are a viewer's position (below); `x`, `y`, `dolly` and
+   `zoom` are added to the camera parameters (audio, an LFO).
+
+**Following a viewer:** feed an XY position, 0 to 1 across the view of a camera that faces them, into
+**Position** or as CHOP channels `u` and `v` (origin bottom left, like the `cx` / `cy` columns of any
+wrapper's `tracks` table). The picture's camera moves with them, as if the screen were a window; 0.5,
+0.5 is the picture unchanged. **Position Amount** sets how far (negative X if the tracked image is
+mirrored) and **Position Smoothing** how softly. Set **Motion** to None so the two don't add up.
+
+- **Parallax page:** **Height** (how deep the scene is), **Camera Offset**, **Dolly**, **Zoom**, the
+  depths that stay put (**Steady Depth** when sliding, **Focus Depth** when dollying) and the built-in
+  **Motion**. With the camera at rest the output is the input, unchanged.
+- **Behind Outlines:** a picture has nothing behind its objects, so a camera move uncovers gaps.
+  **Mirror Background** fills them with the background next to them, **Stretch** smears the outline,
+  **Cut Out** makes them transparent, to composite over a clean plate. **View** = Filled Areas shows
+  them. Small moves look best: raise Height or Camera Offset until the fill shows, then back off.
+- **Depth page:** **Smoothing** steadies live depth where nothing moves. **Edge Cleanup** sharpens the
+  depth map's outlines and **Edge Grow** widens near objects slightly; if a rim of hair stays behind,
+  raise both. Set the depth model's **Dynamic Size** to 518 or more: the outlines are what shows.
+- **Lens page:** depth of field, color fringing, vignette.
+
+TOP 1 is the image, TOP 2 the moved depth (R) and the filled areas (G), CHOP 1 the camera. It takes
+about 0.3 ms of GPU at 1080p, 2.5 ms with depth of field (RTX 4090 Laptop), plus the depth model.
+
+**Baked depth.** For a picture or clip you know ahead, `scripts/bake_depth.py` (in the repository,
+run with Python outside TouchDesigner) makes a better map than a live one: the model runs at a higher
+resolution, and a clip is steadied using the frames before and after each one.
+
+	python scripts/bake_depth.py clip.mp4
+	python scripts/bake_depth.py photo.jpg --fit 3840x2160
+
+Set **Depth Source** to File, pick the result as **Depth File**, and for a movie point **Color Movie**
+at the Movie File In TOP that plays the clip, so the depth follows its frame. The live depth model
+then has nothing to do. The default model is Depth Anything V2; `--model da3` is there to compare
+(on our test photo it was softer and put the sky too near). `--model depthpro` runs Apple's Depth Pro
+(finer hair, about 2 minutes a frame on a CPU): **research use only, no commercial work**, and you download
+its model yourself (see the script).
+
+`--fit` first saves a copy of the photo at that size, cropped to fill (`photo_4k.jpg`), and bakes the copy.
+
+**Several photos, one parallax.** Put each photo and its baked map side by side as two Movie File In TOPs, wire
+the photos into one Switch TOP and the maps into another, in the same order, and give both the same index. The
+photo switch goes into input 1 and the depth switch into input 2, with **Depth Source** on Input and **Smoothing** at
+0, so the picture and its depth change on the same frame. In the repository,
+`scripts/lab/build_depth_parallax_demo.py` builds this network with a Bake button.
+
 - **TOP 2, person:** one slot (**Pick Slot**), full frame in place, or centred on the box at
   **Crop Resolution** with **Crop Person**. Composite it over anything; RGB is premultiplied.
 - **TOP 3, cutouts:** every slot, as a 2D texture array (layer = slot - 1), centred on each box at

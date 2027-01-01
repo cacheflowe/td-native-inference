@@ -24,6 +24,7 @@
 		"tox/components/HandsGeometry.tox",
 		"tox/components/Relight.tox",
 		"tox/components/PersonSplit.tox",
+		"tox/components/DepthParallax.tox",
 		"tox/HSEmotion.tox",
 		"tox/MediaPipeFace.tox",
 		"tox/MediaPipeFaceDetector.tox",

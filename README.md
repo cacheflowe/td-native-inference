@@ -109,6 +109,7 @@ Components build on the models' outputs; they have no model inside (`tox/compone
 | **Relight** | DAViD Depth + Normals + Matte's TOPs, optionally MediaPipe Hands' tracks DAT | Relights a person with two colored point lights or spotlights that can follow their hands (PBR or simple shading). See [docs/MODELS.md](docs/MODELS.md#relight-componentsrelighttox). |
 | **Person Split** | YOLO26 Segmentation's Instances matte and tracks | A cutout and a matte per person (texture arrays), one picked person, a Kinect-style body index and a slots CHOP for instancing. See [docs/MODELS.md](docs/MODELS.md#person-split-componentspersonsplittox). |
 
+| **Depth Parallax** | an image or video + its depth (live from any depth model, or a baked file) | Moves a virtual camera over a flat picture in real time: 2.5D parallax, dolly, depth of field. Inspired by [DepthFlow](https://github.com/BrokenSource/DepthFlow). See [docs/MODELS.md](docs/MODELS.md#depth-parallax-componentsdepthparallaxtox). |
 ## Demos
 
 `tox/demos/VisionDemo.tox` and `tox/demos/AudioDemo.tox` put every video or audio model on a toggle,

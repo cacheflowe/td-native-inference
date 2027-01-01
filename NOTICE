@@ -78,3 +78,9 @@ YOLO26 detection, segmentation and pose models (Ultralytics) are licensed under 
 not part of this package. td-native-inference/fetch_models.ps1 downloads ONNX exports of them
 (from Hugging Face, after asking); their use is governed by Ultralytics' license
 (https://www.ultralytics.com/license).
+
+Inspiration
+-----------
+Depth Parallax (td-native-inference/components/DepthParallax.tox) is inspired by DepthFlow by
+Tremeschin (BrokenSource), AGPL-3.0: https://github.com/BrokenSource/DepthFlow
+It is an independent implementation; no DepthFlow code is included.

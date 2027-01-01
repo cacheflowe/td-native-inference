@@ -35,7 +35,8 @@ DepthART non-commercial. Mention it when you choose one of them for a commercial
 
 Components in `tox/components/` build on model outputs (no model inside): `HandsGeometry` (3D hands
 from a joints DAT), `MixamoPuppet` (rig a Mixamo character from Holistic/Pose tracks), `Relight`,
-`CapsuleMatte`, `ProjectorMap`, `LatencyLoop`, `LeadCheck`. See `docs/MODELS.md` (Components).
+`CapsuleMatte`, `ProjectorMap`, `LatencyLoop`, `LeadCheck`, `DepthParallax` (2.5D parallax from an image
+and any depth model or a baked depth file). See `docs/MODELS.md` (Components).
 
 ## Load and wire from Python
 
