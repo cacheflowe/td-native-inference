@@ -52,6 +52,8 @@ DEMOS = {
 	'PersonSplit': ('Person Split', 'YOLO26 Seg, Instances'),
 	'GNMBodyDemo': ('GNM Body Demo', 'Holistic + Segment + GNM Body'),
 	'RelightDemo': ('Relight Demo', 'DAViD + Hands + Relight'),
+	'DepthCleanDemo': ('Depth Clean Demo', 'Depth camera + Any2Full'),
+	'FlowFlowed': ('Flow Flowed', 'NeuFlow v2 + fluid'),
 	'DepthParallaxDemo': ('Depth Parallax Demo', 'A photo + its baked depth'),
 	'BodyProjectionDemo': ('Body Projection Demo', 'Projector + camera'),
 	'FaceFilterDemo': ('Face Filter Demo', 'GMR + GLR + GNM Head'),

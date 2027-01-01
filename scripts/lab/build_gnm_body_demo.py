@@ -1,4 +1,4 @@
-"""Build /project1/GNMBodyDemo (run inside TD through the bridge's /run): augmented reality on a real person. A camera or a
+"""Build /project1/Demos/GNMBodyDemo (run inside TD through the bridge's /run): augmented reality on a real person. A camera or a
 clip goes in; a ribbon or plants wrap around whoever is in it, pass behind them and come out in front. Google's GNM Body
 follows the person unseen, only to decide what hides what.
 
@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-HOME = globals().get('HOME') or '/project1'
+HOME = globals().get('HOME') or '/project1/Demos'
 NAME = 'GNMBodyDemo'
 CLIP = 'media/dancer.mp4'
 

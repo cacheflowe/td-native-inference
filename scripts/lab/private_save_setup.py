@@ -8,7 +8,7 @@ on project pre-save) saves them all; it replaces Demos/save_demos. Run it throug
 import json
 import os
 
-LABS = ('AudioLab', 'PuppetLab', 'Components', 'FlowFlowed', 'WrapperLab', 'TrackingLab', 'TrackerDATLab', 'DepthCleanDemo')
+LABS = ('AudioLab', 'PuppetLab', 'Components', 'WrapperLab', 'TrackingLab', 'TrackerDATLab')
 
 SAVE_PRIVATE = '''# Non-public work is saved to private/ (untracked) whenever this project is saved: each hand-built demo in
 # /project1/Demos to private/demos/<Name>.tox, each lab in LABS to private/labs/<Name>.tox. The .toe keeps only the
@@ -35,6 +35,8 @@ def save_all():
 	demos = op('/project1/Demos')
 	if demos is not None:
 		for demo in demos.findChildren(type=COMP, depth=1):
+			if demo.OPType == 'annotateCOMP':	# the labels (scripts/lab/label_demos.py)
+				continue
 			saved.append(_save(demo, f'private/demos/{demo.name}.tox'))
 	for name in LABS:
 		lab = op('/project1/' + name)

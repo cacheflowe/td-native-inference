@@ -29,7 +29,7 @@ def containers():
 	"""Each private demo, and each top-level lab network."""
 	found = [c for c in op('/project1/Demos').findChildren(type=COMP, depth=1)] if op('/project1/Demos') else []
 	found += [c for c in op('/project1').findChildren(type=COMP, depth=1) if c.name not in SKIP]
-	return found
+	return [c for c in found if c.OPType != 'annotateCOMP']
 
 
 def quiesce():

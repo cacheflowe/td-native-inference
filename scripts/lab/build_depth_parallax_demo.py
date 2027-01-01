@@ -1,4 +1,4 @@
-"""Build /project1/DepthParallaxDemo (run inside TD through the bridge's /run): photos with their baked depth maps
+"""Build /project1/Demos/DepthParallaxDemo (run inside TD through the bridge's /run): photos with their baked depth maps
 beside them as TOPs, switched into one DepthParallax, and an X/Y position that moves it.
 
 To add a photo inside the demo: copy a photoN / depthN pair, wire them into image_switch and depth_switch
@@ -100,7 +100,7 @@ def poll(comp):
 
 
 def build():
-	home = op('/project1')
+	home = op('/project1/Demos')
 	old = home.op(NAME)
 	if old:
 		old.destroy()

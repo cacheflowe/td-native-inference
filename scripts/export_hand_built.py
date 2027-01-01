@@ -32,8 +32,8 @@ from pathlib import Path
 NAMES = []	# to export (empty = everything in SOURCES)
 REFRESH_WRAPPERS = False
 SOURCES = {'/project1/Components': 'tox/components', '/project1/Demos': 'tox/demos'}
-TOP_LEVEL = {'DepthParallaxDemo': 'tox/demos', 'GNMBodyDemo': 'tox/demos'}	# built at /project1, from scripts/lab
 GENERATED = ('FaceFilterDemo',)	# has its own export step (scripts/lab/build_face_filter_demo.py)
+UNFINISHED = ('FlowFlowed',)	# not public yet: exported only when named in NAMES
 
 python_dir = (Path(project.folder) / 'python').as_posix()
 if python_dir not in sys.path:
@@ -42,11 +42,10 @@ import wrapper_builder
 importlib.reload(wrapper_builder)
 
 report = {}
-work = [(folder, sorted(op(source).findChildren(type=COMP, depth=1), key=lambda c: c.name)) for source, folder in SOURCES.items() if op(source)]
-work += [(folder, [op(f'/project1/{name}')]) for name, folder in TOP_LEVEL.items() if op(f'/project1/{name}')]
+work = [(folder, sorted((c for c in op(source).findChildren(type=COMP, depth=1) if c.OPType != 'annotateCOMP'), key=lambda c: c.name)) for source, folder in SOURCES.items() if op(source)]
 for folder, comps in work:
 	for comp in comps:
-		if (NAMES and comp.name not in NAMES) or comp.name in GENERATED:
+		if (NAMES and comp.name not in NAMES) or comp.name in GENERATED or (not NAMES and comp.name in UNFINISHED):
 			continue
 		entry = {'wrappers': [w.name for w in wrapper_builder.demo_wrappers(comp)]}
 		if REFRESH_WRAPPERS:
