@@ -75,7 +75,7 @@ in `third_party/onnxruntime` (v1.23.2, MIT). Nothing links against `onnxruntime.
 | ONNX | Unload Model | Frees the model and its GPU memory now; Active on at the next cook loads it again |
 | ONNX | Unload After (s) | Frees the model's GPU memory once Active has been off this long (default 30; 0 = keep it loaded). Counts only while the node cooks: the wrappers and demos also pulse Unload for a model that doesn't cook. Active on loads it again (a few seconds with a cached TensorRT engine) |
 | ONNX | Active | Off = skip inference, clear the output (and unload the model after Unload After) |
-| ONNX | Wait for Result | **On** (default): the cook waits for this frame's inference, so detections match the image exactly. **Off**: the cook queues the inference and returns; the next cook decodes it (`result_delay` 1), so TouchDesigner's main thread doesn't sit out the inference time. A still input runs synchronously either way. Raw mode never waits (its output stays on the GPU, same frame). |
+| ONNX | Wait for Result | **On** (default): the cook waits for this frame's inference, so detections match the image exactly. **Off**: the cook queues the inference and returns; the next cook decodes it (`result_delay` 1), so TouchDesigner's main thread doesn't sit out the inference time. Landmark Crops runs on a worker thread instead: frames that arrive while it's busy are skipped, and the Info DAT keeps the last result. A still input runs synchronously either way. Raw mode never waits (its output stays on the GPU, same frame). |
 | ONNX | Output Mode | **YOLO End2End** (Ultralytics NMS-free det/seg/pose; also DETR-style detect exports with separate `logits [1, N, C]` + `pred_boxes [1, N, 4]` outputs, like `models/onnx/yolo26/yolo26s.onnx`, decoded like `onnx_yolo26_obj_det.py`), **MoveNet Multipose**, **YuNet Faces**, **Classify Crops**, **Raw Output Tensor**, **Pose Crops** (RTMPose / RTMW / RTMW3D on person boxes), **Landmark Crops**, **MediaPipe Holistic** or **OCR** (all below). A model that doesn't match the mode errors instead of outputting black. Saved nodes keep their value |
 | ONNX | Letterbox | Keep aspect with gray padding, like Ultralytics. Off = stretch |
 | ONNX | Letterbox Padding | **Gray** (default, YOLO's training padding) or **Edge Pixels** (the image's border repeated, cv2.BORDER_REPLICATE: what DAViD's own code feeds; gray bars leave artifacts along its outputs' edges) |
@@ -277,6 +277,11 @@ radians); outside the image the edge pixels repeat, like MediaPipe's ImageToTens
 with at most 4096 values per crop goes to the Info DAT raw (`o{k}_{i}`: value i of output k), one row
 per crop, for decoding elsewhere. A Python prototype of Holistic drove its models this way before
 the Holistic mode above replaced it.
+
+An optional `frame` column in the Crop DAT (first row) names the source frame. The model then runs only when
+the name changes, so a 30 fps camera in a 60 fps project isn't run twice per image, and the Info DAT gets a
+last column, `frame`: the name of the frame each result is from. That pairs the results of several models, and
+the results with the video, when **Wait for Result** is off.
 
 A model with a `camera_to_image` input gets, per crop, GNM's pinhole intrinsics for the source image
 (focal = diagonal / (2 tan(FOV / 2)), principal point at the center, pixels top-down) mapped into the

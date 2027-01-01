@@ -81,10 +81,10 @@ happens here now. `README.md` is the user-facing overview; `TODO.md` is the plan
   dev project. TouchDesigner docs: the bridge's `/help`.
 - **Never do heavy Python work on a background thread inside TD.** One deadlocked TD on
   Nov 6, 2026. Slice work across frames with `run()`, or use a separate process.
-- **Never delete a running ONNX wrapper that feeds a live network: it crashes TD** (reproduced Nov 18,
-  2026 with a running RVM wired to Projector Map, on the build before unloading existed too). Use
-  `wrapper_builder.remove(comp)` (cuts the outputs, Active off, unloads, cooking off, destroys 60
-  frames later), or wire the replacement in first and leave the old one switched off. Write-up,
+- **Deleting a running ONNX wrapper crashed TD before the Dec 30, 2026 OnnxTOP fix** (v0.7.0 and older
+  still crash). With the fix, deleting a running RVM wired to Projector Map passed 10 of 10 (Jan 1, 2027).
+  In scripts still prefer `wrapper_builder.remove(comp)` (cuts the outputs, Active off, unloads, cooking
+  off, destroys 60 frames later); with an older plugin it is required. Write-up,
   other crashes, and how to catch the next one (`plugins/onnxtop-lifecycle.log`,
   `scripts/enable_td_dumps.ps1`): [docs/learnings/td-crashes.md](docs/learnings/td-crashes.md). A
   crash loses everything unsaved in the running project: save the dev `.toe` (it saves `private/` too)

@@ -173,7 +173,30 @@ void OnnxEngine::release(const std::function<void(const char*)>& trace)
 	myCameraDevice = nullptr;
 	myCameraBatch = 0;
 	step("session");
-	mySession.reset();
+	if (mySession)
+	{
+		// Queued runs (run(sync = false)) skip ORT's end-of-run cleanup, so the session's destructor is what
+		// launches the CUDA host callback that returns their pinned buffers. If that callback drops the last
+		// reference to the pinned arena, the arena is freed on CUDA's callback thread, where cudaFreeHost is
+		// not permitted: ORT throws from a destructor and the process aborts (docs/learnings/td-crashes.md).
+		// Hold a reference until the callback has run, so the arena is freed on this thread.
+		Ort::Allocator pinned{ nullptr };
+		try
+		{
+			Ort::MemoryInfo info("CudaPinned", OrtArenaAllocator, myConfig.deviceId, OrtMemTypeCPUOutput);
+			pinned = Ort::Allocator(*mySession, info);
+		}
+		catch (const Ort::Exception&)
+		{
+			// No such allocator in this session: nothing pinned to free.
+		}
+		mySession.reset();
+		if (myConfig.stream)
+			cudaStreamSynchronize(myConfig.stream);
+		else
+			cudaDeviceSynchronize();
+		step("pinned allocator");
+	}
 	step("device buffers");
 	for (auto* list : { &myInputs, &myOutputs })
 	{

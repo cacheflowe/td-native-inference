@@ -2,12 +2,12 @@
 
 ## Unreleased
 
+- **Fixed: TouchDesigner could vanish when a model unloaded.** A model that had been running on CUDA (RVM, or any
+  model while its TensorRT engine builds) could abort the process when it was unloaded, reloaded or swapped. The
+  longer it had run, the more likely.
 - **Depth Parallax** (`components/DepthParallax.tox`): a virtual camera over a flat image or video and its depth, in
   real time: slide, dolly, zoom, built-in motion or an XY viewer position, with depth of field, and the background mirrored in
   behind outlines. Depth is live from any depth model, or a file baked ahead with the new `scripts/bake_depth.py`.
-- **Mixamo Puppet: characters exported from Blender move.** Blender puts the skeleton under its
-  armature node, so the Hips weren't the rig's root and the Puppet CHOP drove no bones (the puppet
-  stood still while the solver cooked). Load Character now folds the armature's transform into the
 - **FaceFilterDemo** (`demos/FaceFilterDemo.tox`): a 3D head held on the face in the camera, with a library of
   AR elements on it (gold Living Mask, makeup, horns, halo, laser eyes, rope tongue, attachments), each set off by
   an expression and each a tox of its own in `components/face_elements/`. 1080p out from any camera.
@@ -18,6 +18,9 @@
   tendrils) worn by the real person in the camera, passing behind and in front of them.
 - **Puppet CHOP: Upright Fix, Clavicle and Head Pitch**, against MediaPipe's forward lean. Off by default.
 - **More demos are public:** RelightDemo, DepthParallaxDemo and BodyProjectionDemo.
+- **Mixamo Puppet: characters exported from Blender move.** Blender puts the skeleton under its
+  armature node, so the Hips weren't the rig's root and the Puppet CHOP drove no bones (the puppet
+  stood still while the solver cooked). Load Character now folds the armature's transform into the
   Hips, and the status says so.
 
 ## v0.7.0 (2026-12-01)

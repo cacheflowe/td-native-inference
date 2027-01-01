@@ -107,8 +107,9 @@ namespace
 	// roi_h (fractions of the image width / height, so a square ROI has roi_w * W == roi_h * H),
 	// roi_angle (radians), all top-down like MediaPipe; plus an optional id.
 	bool parseRoiDat(const OP_DATInput* dat, int srcW, int srcH, int maxN, std::vector<CropBox>& boxes,
-		std::vector<std::string>& ids, std::vector<std::array<float, 5>>& rois, std::string& err)
+		std::vector<std::string>& ids, std::vector<std::array<float, 5>>& rois, std::string& frame, std::string& err)
 	{
+		frame.clear();
 		boxes.clear();
 		ids.clear();
 		rois.clear();
@@ -119,7 +120,7 @@ namespace
 		}
 		if (!dat->isTable || dat->numRows < 1 || dat->numCols < 1)
 			return true;
-		int c[5], idc = -1;
+		int c[5], idc = -1, framec = -1;
 		for (int k = 0; k < 5; k++)
 			c[k] = -1;
 		for (int col = 0; col < dat->numCols; col++)
@@ -129,6 +130,8 @@ namespace
 				continue;
 			if (!strcmp(h, "id"))
 				idc = col;
+			if (!strcmp(h, "frame"))
+				framec = col;
 			for (int k = 0; k < 5; k++)
 				if (!strcmp(h, kRoiCols[k]))
 					c[k] = col;
@@ -138,6 +141,9 @@ namespace
 			err = "Crop DAT needs columns roi_x, roi_y, roi_w, roi_h (and roi_angle) for Landmark Crops";
 			return false;
 		}
+		if (framec >= 0 && dat->numRows > 1)
+			if (const char* v = dat->getCell(1, framec))
+				frame = v;
 		auto num = [&](int r, int cc) { const char* v = cc >= 0 ? dat->getCell(r, cc) : nullptr; return v ? (float)atof(v) : 0.f; };
 		for (int r = 1; r < dat->numRows && (int)boxes.size() < maxN; r++)
 		{
@@ -378,6 +384,8 @@ OnnxTOP::OnnxTOP(const OP_NodeInfo*, TOP_Context* context) :
 	cudaEventCreate(&myRunStart);
 	cudaEventCreate(&myRunDone);
 	cudaEventCreateWithFlags(&myHoloCopied, cudaEventDisableTiming);
+	cudaEventCreateWithFlags(&myLmCopied, cudaEventDisableTiming);
+	cudaEventCreateWithFlags(&myLmCropped, cudaEventDisableTiming);
 	lifecycleLog(this, "create");
 }
 
@@ -410,6 +418,10 @@ OnnxTOP::~OnnxTOP()
 		cudaEventDestroy(myRunStart);
 	if (myRunDone)
 		cudaEventDestroy(myRunDone);
+	if (myLmCopied)
+		cudaEventDestroy(myLmCopied);
+	if (myLmCropped)
+		cudaEventDestroy(myLmCropped);
 	cudaStage("destroy: events and io stream freed", cudaDeviceSynchronize());
 	auto releaseTrace = [this](const char* prefix)
 	{
@@ -875,9 +887,11 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 	myWaitResult = inputs->getParInt("Waitforresult") != 0;
 	// Holistic with Wait for Result off runs in the background; anything else must not race it.
 	const bool holoAsync = mode == ModeHolistic && !myWaitResult;
-	if (!holoAsync)
+	const bool lmAsync = mode == ModeLandmarkCrops && !myWaitResult;
+	if ((!holoAsync && !lmAsync) || mode != myWorkerMode)
 		waitHolisticIdle();
-	cudaStream_t ioStream = holoAsync ? myIoStream : myStream;
+	myWorkerMode = mode;
+	cudaStream_t ioStream = holoAsync || lmAsync ? myIoStream : myStream;
 	const float scalarInput = (float)inputs->getParDouble("Scalarinput");
 	const float cameraFov = (float)inputs->getParDouble("Camerafov");	// read here: no OP_Inputs after beginCUDAOperations
 
@@ -1020,7 +1034,7 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 	if ((mode == ModeCrops || mode == ModePoseCrops) &&
 		!parseCropDat(cropDat, srcW, srcH, cropScale, cropSquare && mode == ModeCrops, kMaxBatch, myCropBoxes, myCropIds, err, poseAspect))
 		myWarning = err;
-	if (mode == ModeLandmarkCrops && !parseRoiDat(cropDat, srcW, srcH, kMaxBatch, myCropBoxes, myCropIds, myRois, err))
+	if (mode == ModeLandmarkCrops && !parseRoiDat(cropDat, srcW, srcH, kMaxBatch, myCropBoxes, myCropIds, myRois, myRoiFrame, err))
 		myWarning = err;
 	if (mode == ModeHolistic && cropDat && !parseCropDat(cropDat, srcW, srcH, 1.f, false, kMaxBatch, myCropBoxes, myCropIds, err))
 		myWarning = err;
@@ -1428,46 +1442,137 @@ void OnnxTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void*)
 	else if (engine && inSurf && mode == ModeLandmarkCrops)
 	{
 		// One run per batch of ROIs (MediaPipe's landmark models have batch 1); each run's small
-		// outputs are read back before the next reuses the buffers. Always synchronous.
+		// outputs are read back before the next reuses the buffers.
+		// Wait for Result off: ROIs that fit one batch run on the worker thread (Run() can hold the
+		// calling thread for the inference). The crops are made here on ioStream, which
+		// is all the renderer waits for; the first cook after the worker finishes publishes the rows. A frame
+		// that arrives meanwhile is skipped.
+		// A `frame` column in the Crop DAT names the source frame: the same frame never runs twice, and
+		// the Info DAT returns it with the result.
 		if (!myDevCropBoxes)
 			cudaMalloc(&myDevCropBoxes, kMaxBatch * sizeof(CropBox));
 		const int B = std::max(1, (int)in->shape[0]);
 		const int n = (int)std::min<size_t>(myCropBoxes.size(), kMaxBatch);
-		if (n > 0)
-			cudaMemcpyAsync(myDevCropBoxes, myCropBoxes.data(), n * sizeof(CropBox), cudaMemcpyHostToDevice, myStream);
-		myLandmarks.clear();
+		const bool queue = lmAsync && n > 0 && n <= B;
 		bool ok = true;
-		for (int start = 0; start < n && ok; start += B)
+		if (!queue)
+			waitHolisticIdle();
 		{
-			const int m = std::min(B, n - start);
-			cudaError_t ce = launchCropPreprocess(inSurf, fmt, srcW, srcH, myDevCropBoxes + start, m, B, inputNorm, inLayout,
-				in->device, myModelW, myModelH, myStream);
-			if (ce != cudaSuccess)
+			std::lock_guard<std::mutex> lock(myHoloMutex);
+			if (myLmHasResult)
 			{
-				myError = std::string("Crop kernel failed: ") + cudaGetErrorString(ce);
-				ok = false;
-			}
-			else if (engine->hasCameraInput() &&
-				!uploadCropCameras(*engine, start, m, srcW, srcH, cameraFov, err))
-			{
-				myError = err;
-				ok = false;
-			}
-			else if (!queueRun(true))
-				ok = false;
-			else if (!runLandmarkCrops(*engine, start, m, err))
-			{
-				myError = err;
-				ok = false;
+				myLmHasResult = false;
+				if (myLmPublishedEngine == engine)
+				{
+					ok = myLmPublishedError.empty();
+					if (!ok)
+						myError = myLmPublishedError;
+					myLandmarks = std::move(myLmPublished);
+					myResultFrame = myLmPublishedFrame;
+					myRunMs = myLmPublishedRunMs;
+				}
 			}
 		}
-		readInferMs();
-		myResultFrame = inputFrame;
+		const bool busy = myHoloBusy;
+		if (!busy)
+			readInferMs();
+		const bool due = !myLandmarkMode || myLmEngine != engine || (myRoiFrame.empty()
+			? !lmAsync || newInput || myRois != myLmLaunchedRois : myRoiFrame != myLmLaunchedFrame);
+		if (n == 0)
+		{
+			myLandmarks.clear();
+			myLmLaunchedFrame.clear();
+		}
+		else if (ok && due && !busy)
+		{
+			cudaMemcpyAsync(myDevCropBoxes, myCropBoxes.data(), n * sizeof(CropBox), cudaMemcpyHostToDevice, ioStream);
+			std::vector<LandmarkRow> rows((size_t)n);
+			for (int k = 0; k < n; k++)
+			{
+				rows[k].id = myCropIds[k];
+				rows[k].roi = myRois[k];
+				rows[k].frame = myRoiFrame;
+			}
+			for (int start = 0; start < n && ok; start += B)
+			{
+				const int m = std::min(B, n - start);
+				cudaError_t ce = launchCropPreprocess(inSurf, fmt, srcW, srcH, myDevCropBoxes + start, m, B, inputNorm, inLayout,
+					in->device, myModelW, myModelH, ioStream);
+				if (ce == cudaSuccess && ioStream != myStream)
+				{
+					cudaEventRecord(myLmCropped, ioStream);
+					ce = cudaStreamWaitEvent(myStream, myLmCropped, 0);
+				}
+				if (ce != cudaSuccess)
+				{
+					myError = std::string("Crop kernel failed: ") + cudaGetErrorString(ce);
+					ok = false;
+				}
+				else if (engine->hasCameraInput() &&
+					!uploadCropCameras(*engine, start, m, srcW, srcH, cameraFov, err))
+				{
+					myError = err;
+					ok = false;
+				}
+				else if (!queue)
+				{
+					if (!queueRun(true))
+						ok = false;
+					else if (!readLandmarks(*engine, err))
+					{
+						myError = err;
+						ok = false;
+					}
+					else if (cudaEventSynchronize(myLmCopied) != cudaSuccess)
+					{
+						myError = "Reading the landmark outputs failed";
+						ok = false;
+					}
+					else
+						unpackLandmarks(*engine, rows, start, m);
+				}
+			}
+			if (ok)
+			{
+				myLmEngine = engine;
+				myLmLaunchedFrame = myRoiFrame;
+				myLmLaunchedRois = myRois;
+				if (queue)
+				{
+					if (!myHoloThread.joinable())
+					{
+						myHoloQuit = false;
+						myHoloThread = std::thread([this]() { holisticWorker(); });
+					}
+					{
+						std::lock_guard<std::mutex> lock(myHoloMutex);
+						myHoloJob = HoloJob();
+						myHoloJob.landmarks = engine;
+						myHoloJob.rows = std::move(rows);
+						myHoloJob.frame = inputFrame;
+						myHoloBusy = true;
+						myHoloHasJob = true;
+					}
+					myHoloCv.notify_one();
+					myLaunchedFrame = inputFrame;
+				}
+				else
+				{
+					myLandmarks = std::move(rows);
+					myResultFrame = inputFrame;
+					readInferMs();
+				}
+			}
+			else
+				myLandmarks.clear();
+		}
 		if (ok)
 		{
 			const int cells = std::max(1, n);
+			if (n > 0)
+				cudaMemcpyAsync(myDevCropBoxes, myCropBoxes.data(), n * sizeof(CropBox), cudaMemcpyHostToDevice, ioStream);
 			launchCropSheet(inSurf, fmt, srcW, srcH, myDevCropBoxes, n, (int)std::ceil(std::sqrt((double)cells)), kCropSheetCell,
-				outSurf, outW, outH, myStream);
+				outSurf, outW, outH, ioStream);
 			wrote = true;
 		}
 	}
@@ -1663,7 +1768,7 @@ void OnnxTOP::readInferMs()
 {
 	// Before the first recorded run the events are empty, and querying them reports an error that
 	// cudaGetLastError() would hand to the next kernel launch's check.
-	if (!myRunRecorded)
+	if (!myRunRecorded || myHoloBusy)	// the worker may be between the two events
 		return;
 	float ms = 0.f;
 	if (cudaEventQuery(myRunDone) == cudaSuccess && cudaEventElapsedTime(&ms, myRunStart, myRunDone) == cudaSuccess)
@@ -1954,6 +2059,40 @@ void OnnxTOP::holisticWorker()
 			job = myHoloJob;
 			myHoloHasJob = false;
 		}
+		if (job.landmarks)
+		{
+			std::string err;
+			const auto tRun = Clock::now();
+			cudaEventRecord(myRunStart, myStream);	// the crops are done: myStream waits on myLmCropped
+			bool ok = job.landmarks->run(err, true);
+			const double runMs = msSince(tRun);
+			if (ok)
+			{
+				cudaEventRecord(myRunDone, myStream);
+				myRunRecorded = true;
+				ok = readLandmarks(*job.landmarks, err);
+			}
+			if (ok && cudaEventSynchronize(myLmCopied) != cudaSuccess)
+			{
+				ok = false;
+				err = "Reading the landmark outputs failed";
+			}
+			if (ok)
+				unpackLandmarks(*job.landmarks, job.rows, 0, (int)job.rows.size());
+			else
+				job.rows.clear();
+			{
+				std::lock_guard<std::mutex> lock(myHoloMutex);
+				myLmPublished = std::move(job.rows);
+				myLmPublishedError = ok ? std::string() : (err.empty() ? "Landmark Crops failed" : err);
+				myLmPublishedEngine = job.landmarks;
+				myLmPublishedFrame = job.frame;
+				myLmPublishedRunMs = runMs;
+				myLmHasResult = true;
+			}
+			myHoloBusy = false;
+			continue;
+		}
 		cudaStreamWaitEvent(myStream, myHoloCopied, 0);	// the cook's copy of the frame (myIoStream)
 		cudaResourceDesc desc = {};
 		desc.resType = cudaResourceTypeArray;
@@ -2041,7 +2180,7 @@ bool OnnxTOP::uploadCropCameras(OnnxEngine& engine, int start, int count, int sr
 	return true;
 }
 
-bool OnnxTOP::runLandmarkCrops(OnnxEngine& engine, int start, int count, std::string& err)
+bool OnnxTOP::readLandmarks(OnnxEngine& engine, std::string& err)
 {
 	// Which outputs are small enough to report (fixed per engine, so the header stays put).
 	const auto& outs = engine.outputs();
@@ -2060,7 +2199,8 @@ bool OnnxTOP::runLandmarkCrops(OnnxEngine& engine, int start, int count, std::st
 		picked.emplace_back(o, (int)(total / B));
 		perCrop += (size_t)(total / B);
 	}
-	myLmOutputs = picked;
+	if (myLmOutputs != picked)	// the Info DAT reads it while the worker runs
+		myLmOutputs = picked;
 	size_t bytes = perCrop * (size_t)B * sizeof(float);
 	if (bytes > myHostLogitsBytes)
 	{
@@ -2090,12 +2230,24 @@ bool OnnxTOP::runLandmarkCrops(OnnxEngine& engine, int start, int count, std::st
 			cudaMemcpyAsync(myHostLogits + at, s.device, vals * sizeof(float), cudaMemcpyDeviceToHost, myStream);
 		at += vals;
 	}
-	if (cudaStreamSynchronize(myStream) != cudaSuccess)
+	if (cudaEventRecord(myLmCopied, myStream) != cudaSuccess)
 	{
 		err = "Reading the landmark outputs failed";
 		return false;
 	}
-	at = 0;
+	return true;
+}
+
+// The values readLandmarks copied to the host (myLmCopied is done) into rows [start, start + count).
+void OnnxTOP::unpackLandmarks(OnnxEngine& engine, std::vector<LandmarkRow>& rows, int start, int count)
+{
+	const auto& outs = engine.outputs();
+	const auto& picked = myLmOutputs;
+	const int B = (int)std::max<int64_t>(1, engine.inputs()[0].shape[0]);
+	size_t perCrop = 0;
+	for (const auto& [o, per] : picked)
+		perCrop += (size_t)per;
+	size_t at = 0;
 	for (const auto& [o, per] : picked)
 	{
 		const size_t vals = (size_t)per * B;
@@ -2134,9 +2286,8 @@ bool OnnxTOP::runLandmarkCrops(OnnxEngine& engine, int start, int count, std::st
 	}
 	for (int k = 0; k < count; k++)
 	{
-		LandmarkRow row;
-		row.id = myCropIds[(size_t)(start + k)];
-		row.roi = myRois[(size_t)(start + k)];
+		LandmarkRow& row = rows[(size_t)(start + k)];
+		row.values.clear();
 		row.values.reserve(perCrop);
 		size_t base = 0;
 		for (const auto& [o, per] : picked)
@@ -2145,9 +2296,7 @@ bool OnnxTOP::runLandmarkCrops(OnnxEngine& engine, int start, int count, std::st
 			row.values.insert(row.values.end(), p, p + per);
 			base += (size_t)per * B;
 		}
-		myLandmarks.push_back(std::move(row));
 	}
-	return true;
 }
 
 // ---------------------------------------------------------------- info outputs
@@ -2217,6 +2366,7 @@ bool OnnxTOP::getInfoDATSize(OP_InfoDATSize* infoSize, void*)
 		int cols = 6;
 		for (const auto& p : myLmOutputs)
 			cols += p.second;
+		cols += myRoiFrame.empty() ? 0 : 1;
 		infoSize->rows = 1 + (int32_t)myLandmarks.size();
 		infoSize->cols = cols;
 		infoSize->byColumn = false;
@@ -2368,6 +2518,12 @@ void OnnxTOP::getInfoDATEntries(int32_t index, int32_t nEntries, OP_InfoDATEntri
 					snprintf(buf, sizeof(buf), "o%d_%d", o, i);
 					put(buf);
 				}
+			if (!myRoiFrame.empty())	// last, so the values keep their columns
+			{
+				while (c < nEntries - 1)
+					put("");
+				put("frame");
+			}
 			while (c < nEntries)
 				put("");
 			return;
@@ -2384,6 +2540,11 @@ void OnnxTOP::getInfoDATEntries(int32_t index, int32_t nEntries, OP_InfoDATEntri
 			if (c == 0)
 			{
 				entries->values[c]->setString(r.id.c_str());
+				continue;
+			}
+			if (c == nEntries - 1 && !myRoiFrame.empty())
+			{
+				entries->values[c]->setString(r.frame.c_str());
 				continue;
 			}
 			float v = c < 6 ? r.roi[c - 1] : (c - 6 < (int)r.values.size() ? r.values[c - 6] : 0.f);

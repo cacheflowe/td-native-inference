@@ -173,6 +173,7 @@ private:
 		std::string				id;
 		std::array<float, 5>	roi = {};	// roi_x, roi_y, roi_w, roi_h, roi_angle as given
 		std::vector<float>		values;
+		std::string				frame;		// the Crop DAT's `frame`
 	};
 	std::vector<std::array<float, 5>>		myRois;
 	std::vector<LandmarkRow>				myLandmarks;
@@ -180,7 +181,21 @@ private:
 	bool									myLandmarkMode = false;
 	bool		uploadCropCameras(OnnxEngine& engine, int start, int count, int srcW, int srcH, float fovDeg,
 					std::string& err);
-	bool		runLandmarkCrops(OnnxEngine& engine, int start, int count, std::string& err);
+	bool		readLandmarks(OnnxEngine& engine, std::string& err);	// queue the outputs' copy to the host
+	void		unpackLandmarks(OnnxEngine& engine, std::vector<LandmarkRow>& rows, int start, int count);
+	// Landmark Crops with Wait for Result off, and the Crop DAT's optional `frame` column
+	std::string								myRoiFrame, myLmLaunchedFrame;
+	std::vector<std::array<float, 5>>		myLmLaunchedRois;
+	std::vector<LandmarkRow>				myLmPublished;			// worker -> main, these under myHoloMutex
+	std::string								myLmPublishedError;
+	const OnnxEngine*						myLmPublishedEngine = nullptr;
+	int64_t									myLmPublishedFrame = -1;
+	double									myLmPublishedRunMs = 0.0;
+	bool									myLmHasResult = false;
+	int										myWorkerMode = -1;		// the mode at the last cook
+	const OnnxEngine*						myLmEngine = nullptr;
+	cudaEvent_t								myLmCopied = nullptr;	// outputs are on the host
+	cudaEvent_t								myLmCropped = nullptr;	// the input is written (ioStream -> myStream)
 
 	// Holistic mode: the pose model (myEngine) plus myCompanions = hand ROI refinement, hand
 	// landmarks, face landmarks; MediaPipe's ROI logic and decoding in holistic::Tracker.
@@ -212,6 +227,8 @@ private:
 		TexFormat					fmt = TexFormat::Unsupported;
 		int							w = 0, h = 0;
 		int64_t						frame = -1;
+		OnnxEngine*					landmarks = nullptr;	// set: a Landmark Crops run, its input already written
+		std::vector<LandmarkRow>	rows;
 	};
 	void		holisticWorker();
 	void		waitHolisticIdle();		// main thread: before touching anything the worker uses
@@ -268,7 +285,7 @@ private:
 	};
 	PendingRun					myPending;
 	cudaEvent_t					myRunStart = nullptr, myRunDone = nullptr;
-	bool						myRunRecorded = false;	// the events hold a run
+	std::atomic<bool>			myRunRecorded{ false };	// the events hold a run
 	bool						myWaitResult = true;
 	int64_t						myLaunchedFrame = -1;	// the input's totalCooks at the last run
 	void						readInferMs();			// infer_ms from the events, once they're done
