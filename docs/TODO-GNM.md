@@ -15,8 +15,8 @@ Built and tested on clips only (docs/GNM.md, The face filter). Left:
       1 px; try it only if snapped mouths look dented.
 - [ ] Head shape fitted in the background and the lens estimate (browser steps 4-5): not ported.
 - [x] A packaged demo tox: `tox/demos/FaceFilterDemo.tox` (Dec 22). GMR, GLR and GNM v4 weights are all Apache-2.0.
-- [ ] **Before a release: upload its 8 model files** (1.97 GB, the `gnm` entry in `models/manifest.json`) to the
-      `models-v1` GitHub release. Until then the demo reports HTTP 404 on a machine without them. Then add the demo and
+- [x] Its 8 model files (1.97 GB) and GNM Body's 4 (48 MB) are on the `models-v1` GitHub release (Jan 1, 2027).
+- [ ] **Before a release:** test both demos live, then add them, `tox/components/GNMBodyPuppet.tox` and
       `tox/components/face_elements/*.tox` to `release-manifest.json`.
 
 ## To test at the desk

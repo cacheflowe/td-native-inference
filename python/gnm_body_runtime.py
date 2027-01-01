@@ -15,7 +15,6 @@ import gnm_head
 
 FIXES = ('Uprightfix', 'Clavicle', 'Headpitch')
 SHAPE_PARS = ('Height', 'Weight', 'Build')
-FILES = ('gnm_body.json', 'gnm_body_core.bin', 'gnm_body_shape.bin', 'gnm_body_face.bin')
 _state = {}  # COMP id -> what it holds
 
 
@@ -37,11 +36,11 @@ class State:
 
 
 def folder():
-	return os.path.dirname(gnm_head.find(f'{gnm_body.FOLDER}/{FILES[0]}'))
+	return os.path.dirname(gnm_head.find(f'{gnm_body.FOLDER}/{gnm_body.FILES[0]}'))
 
 
 def missing():
-	return [f for f in FILES if not os.path.exists(os.path.join(folder(), f))]
+	return [f for f in gnm_body.FILES if not os.path.exists(os.path.join(folder(), f))]
 
 
 def state(comp):
@@ -63,6 +62,16 @@ def mesh_file():
 		gnm_body.GNMBody(folder()).write_obj(part)
 		os.replace(part, near)
 	return near.replace('\\', '/')
+
+
+# ---------------------------------------------------------------- the status card (wrapper_builder._build_status_card)
+
+def card_state(comp):
+	return int(comp.par.Downloadview.eval())
+
+
+def card_text(comp):
+	return comp.par.Modelstatus.eval()
 
 
 # ---------------------------------------------------------------- the shape
@@ -97,7 +106,8 @@ def load(comp):
 
 
 def refresh(comp):
-	for name in ('bind', 'skin_index', 'skin_weight', 'shapes', 'neighbors', 'surface'):
+	# `pose` too: cooked without a model it read nothing, so nothing would ever cook it again.
+	for name in ('bind', 'skin_index', 'skin_weight', 'shapes', 'neighbors', 'surface', 'pose'):
 		comp.op(name).cook(force=True)
 
 

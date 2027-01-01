@@ -536,8 +536,8 @@ Poses a Mixamo character from Holistic or Pose tracking (video + tracks in). See
 
 ### GNM Body Puppet (`components/GNMBodyPuppet.tox`)
 Poses Google's GNM Body (Apache-2.0) from Holistic or Pose tracking: a whole person with fingers, face, eyes and
-teeth, whose height, weight and build are parameters. Needs the files in `models/gnm_body/`
-([models/README.md](../models/README.md)). Inputs:
+teeth, whose height, weight and build are parameters. Its model files (46 MB) download by themselves
+the first time. Inputs:
 1. the tracked image: the tracker tox's `passthrough` output, which is the frame the tracks belong to;
 2. its `out_tracks`, with **World Landmark Columns** on;
 3. optional: MediaPipe Face's `out_tracks` with **Blendshapes** on, for the face. MediaPipe Holistic (CPU) has them in
@@ -721,8 +721,8 @@ your own with `scripts/bake_depth.py`, or wire an image and its depth in.
 ### GNMBodyDemo (`demos/GNMBodyDemo.tox`)
 
 Augmented reality on a real person: a text band and plants that wrap around whoever is in the camera and pass behind them.
-Wire a camera in and turn **Active** on; the **Wear** page picks what they wear. Not in a release yet: GNM Body's model
-files aren't hosted.
+Wire a camera in and turn **Active** on; the **Wear** page picks what they wear. GNM Body's files (46 MB) download
+by themselves the first time.
 
 ### FaceFilterDemo (`demos/FaceFilterDemo.tox`)
 

@@ -367,7 +367,7 @@ twist helpers, 68 face shapes, 352 shape components). Ported Dec 26, 2026 from r
 | Text band and growth: geometry / numbers per frame / shaders and network | `python/gnm_body_wear.py` / `gnm_body_wear_runtime.py` / `gnm_body_wear_builder.py` |
 | Build and export | `scripts/build_gnm_body_tox.py` |
 | Against Google's own code, and the solver on recorded clips | `tests/test_gnm_body.py` |
-| The model files | `models/gnm_body/`, made by r3f-examples' `scripts/prepare-gnm-body-assets.py` |
+| The model files | `models/gnm_body/`, made by r3f-examples' `scripts/prepare-gnm-body-assets.py`; the tox downloads them from the `models-v1` release (`models/manifest.json`, `gnm-body`) |
 
 - **The rest pose table** names GNM's joints as Mixamo's (`left_elbow` -> `LeftForeArm`), so no solver code changed. Bones
   rest in GNM's bone frames, not at identity: Match Proportions stretches a bone along one of its own axes, and only a

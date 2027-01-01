@@ -13,7 +13,7 @@
   an expression and each a tox of its own in `components/face_elements/`. 1080p out from any camera.
 - **GNM Body Puppet** (`components/GNMBodyPuppet.tox`): Google's GNM Body as a puppet, on the same solver as Mixamo Puppet
   and with no character to find: body, fingers and face (expressions and gaze from MediaPipe's blendshapes), height,
-  weight and build as sliders, its posed vertices as textures. Not in a release yet: its model files aren't hosted.
+  weight and build as sliders, its posed vertices as textures. Its model files (46 MB) download by themselves.
 - **GNM Body add-ons** (GNM Body Puppet's Wear page, `demos/GNMBodyDemo.tox`): a text band or growth (flowers, crystals,
   tendrils) worn by the real person in the camera, passing behind and in front of them.
 - **Puppet CHOP: Upright Fix, Clavicle and Head Pitch**, against MediaPipe's forward lean. Off by default.

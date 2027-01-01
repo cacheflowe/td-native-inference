@@ -21,7 +21,7 @@ history in [CHANGELOG.md](CHANGELOG.md) and git. Performance lessons:
 ## Now
 
 **Order (agreed Dec 21):**
-1. **GNM demos:** host the model files (`models-v1`), then a live camera test of GNMBodyDemo and FaceFilterDemo, the body's
+1. **GNM demos:** the model files are hosted (`models-v1`). Left: a live camera test of GNMBodyDemo and FaceFilterDemo, the body's
    posture fixes checked inside TouchDesigner, and a better fit on fast moves. Open work: [docs/TODO-GNM.md](docs/TODO-GNM.md).
 2. ~~**The delete-a-running-wrapper crash**~~ fixed (below).
 3. **Performer projection:**

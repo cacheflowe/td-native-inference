@@ -35,8 +35,8 @@ class ModelManifest(unittest.TestCase):
 		for model in MANIFEST['models']:
 			for wrapper in model['wrappers']:
 				spec = ROOT / 'wrappers' / f'{wrapper}.json'
-				if not spec.exists() and (ROOT / 'tox' / 'demos' / f'{wrapper}.tox').exists():
-					continue	# a demo that downloads its own models (FaceFilterDemo) has no spec
+				if not spec.exists() and any((ROOT / 'tox' / kind / f'{wrapper}.tox').exists() for kind in ('demos', 'components')):
+					continue	# FaceFilterDemo and GNMBodyPuppet download their own models and have no spec
 				self.assertTrue(spec.exists(), f'{model["id"]}: no wrapper {wrapper}')
 				files = preset_files(model, wrapper)
 				self.assertTrue(files, f'{wrapper}: its preset points at none of {model["id"]}\'s files')

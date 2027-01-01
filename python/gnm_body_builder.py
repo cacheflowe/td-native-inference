@@ -9,6 +9,7 @@ Outputs: TOP 1 the puppet (transparent background), TOP 2 over the input image, 
 and normals (one texel each: for particles, instancing, POPs), CHOP the bone rotations.
 """
 
+import gnm_body
 import gnm_body_wear_builder as wear_builder
 import puppet_builder
 import wrapper_builder as wb
@@ -161,6 +162,11 @@ PAR_EXEC = '''def onValueChange(par, prev):
 
 def onPulse(par):
 	parent().op('component').module.load(parent())
+'''
+MODEL_READY = '''# The downloaded files arrived: load them.
+def onValueChange(par, prev):
+	if par.eval():
+		run("args[0].module.load(args[0].parent())", parent().op('component'), delayFrames=2)
 '''
 STARTUP = '''def onCreate():
 	run("args[0].module.load(args[0].parent())", parent().op('component'), delayFrames=1)
@@ -371,7 +377,16 @@ def build(parent_comp):
 	for node in comp.findChildren(depth=1):
 		if node.docked:
 			node.showDocked = False
-	wb._add_icon(comp, NAME, './puppet')
+	spec = {'name': NAME, 'preset': {f: f'{gnm_body.FOLDER}/{f}' for f in gnm_body.FILES}}
+	assert wb._build_download(comp, spec, None), 'models/manifest.json has no gnm-body entry'
+	watch = comp.create('parameterexecuteDAT', 'model_ready')
+	watch.text = MODEL_READY
+	watch.par.op, watch.par.pars = '..', 'Modelready'
+	watch.par.valuechange, watch.par.onpulse = True, False
+	for i, name in enumerate(('model_manifest', 'model_download', 'download_exec', 'model_start', 'model_ready')):
+		comp.op(name).nodeX, comp.op(name).nodeY, comp.op(name).viewer = 200 + i * 200, -1150, False
+	wb._build_status_card(comp)
+	wb._wire_download_viewer(comp, wb._add_icon(comp, NAME, './puppet'))
 	for index, connections in enumerate(wires):
 		for connection in connections:
 			comp.inputConnectors[index].connect(connection)
@@ -390,7 +405,8 @@ def export(comp, destination):
 		copy.op('rest_pose').clear()
 		for mesh in ('body/mesh', 'band_geo/mesh', 'growth_geo/mesh'):
 			copy.op(mesh).par.file = ''
-		copy.par.Status = ''
+		copy.par.Status = copy.par.Modelstatus = ''
+		copy.par.Downloadprogress = copy.par.Downloadview = 0
 		copy.allowCooking = True
 		return wb.export(copy, destination)
 	finally:

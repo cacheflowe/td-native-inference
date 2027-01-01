@@ -19,6 +19,7 @@ import os
 import numpy as np
 
 FOLDER = 'models/gnm_body'
+FILES = ('gnm_body.json', 'gnm_body_core.bin', 'gnm_body_shape.bin', 'gnm_body_face.bin')
 GRID = 193  # 193^2 = 37249 >= 37105 vertices: vertex v is texel (v % GRID, v // GRID)
 BONES = 88
 SHAPES = 68

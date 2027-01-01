@@ -379,6 +379,43 @@
 					"sha256": "55cfb83aab0c719c13ab170dd54f1fcaa76cf19ef6178f6bb6399a46f81739e8"
 				}
 			]
+		},
+		{
+			"id": "gnm-body",
+			"name": "GNM Body (Google)",
+			"wrappers": [
+				"GNMBodyPuppet"
+			],
+			"license": "Apache-2.0",
+			"bundled": false,
+			"auto": true,
+			"skip_switch": "SkipGnmBody",
+			"files": [
+				{
+					"path": "gnm_body/gnm_body.json",
+					"size": 26050,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_body.json",
+					"sha256": "c67dc27b591d192684e394388499af613bf3dbafe50716c6e05be7eb2a2ac622"
+				},
+				{
+					"path": "gnm_body/gnm_body_core.bin",
+					"size": 13083262,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_body_core.bin",
+					"sha256": "d18feb6cfb14b45c08d3a8aa2b4db33383f1b58a929e3425a8d99287b6173f46"
+				},
+				{
+					"path": "gnm_body/gnm_body_shape.bin",
+					"size": 22698992,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_body_shape.bin",
+					"sha256": "90fdf988f9de1fb0919f5fdf13085267ed5f3baab19738b6b650a87dd84d9d04"
+				},
+				{
+					"path": "gnm_body/gnm_body_face.bin",
+					"size": 12050184,
+					"url": "https://github.com/cacheflowe/td-native-inference/releases/download/models-v1/gnm_body_face.bin",
+					"sha256": "c970279d91c587fa905672ce8421f0c2281bb7e16d47136209a199453b5ca471"
+				}
+			]
 		}
 	]
 }

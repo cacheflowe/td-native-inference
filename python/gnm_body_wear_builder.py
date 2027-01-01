@@ -40,7 +40,8 @@ void main() {{
 	vec4 last = texelFetch(sTD2DInputs[1], ivec2(x, 0), 0);
 	vec3 lag = last.w > 0.0 ? mix(last.xyz, p, uBand.z) - p : vec3(0.0);
 	float l = length(lag);
-	p += l > 0.25 ? vec3(0.0) : l > 0.07 ? lag * 0.07 / l : lag;
+	// Written so that a NaN from before the body was loaded gives no lag, instead of feeding back forever.
+	p += l <= 0.07 ? lag : l <= 0.25 ? lag * 0.07 / l : vec3(0.0);
 	outPoint = vec4(p, P.w);
 	outNormal = vec4(n, N.w);
 }}

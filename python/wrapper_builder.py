@@ -956,7 +956,8 @@ def _build_download(comp, spec, plugin):
 		execute.text = ("def onValueChange(par, prev):\n\top('detector').par[par.name] = par.eval()\n"
 			"def onPulse(par):\n\top('detector').par[par.name].pulse()\n")
 	else:
-		plugin.par.Active.expr = 'parent().par.Active.eval() and parent().par.Modelready.eval()'
+		if plugin is not None:	# GNMBodyPuppet reads its files in Python: no plugin to hold back
+			plugin.par.Active.expr = 'parent().par.Active.eval() and parent().par.Modelready.eval()'
 		execute.text = ("def onValueChange(par, prev):\n\tparent().op('model_download').module.on_value(par)\n"
 			"def onPulse(par):\n\tparent().op('model_download').module.on_pulse(par)\n")
 		start = comp.create('executeDAT', 'model_start')
@@ -2082,7 +2083,11 @@ def set_demo_icon(comp):
 	old = comp.op('icon')
 	if old is not None and old.OPType == 'moviefileinTOP' and old.lock:
 		old.destroy()
-	return _add_icon(comp, comp.name, comp.par.opviewer.eval() or '')
+	expression = comp.par.opviewer.expr if comp.par.opviewer.mode != type(comp.par.opviewer.mode).CONSTANT else ''
+	icon = _add_icon(comp, comp.name, comp.par.opviewer.eval() or '')
+	if icon is not None and './icon' in expression:	# GNMBodyDemo: its icon, or the download card of the component inside
+		comp.par.opviewer.expr = expression
+	return icon
 
 
 def check_export(path):

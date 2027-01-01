@@ -16,10 +16,11 @@ if python_dir not in sys.path:
 	sys.path.insert(0, python_dir)
 import wrapper_builder
 import puppet_builder
+import gnm_body
 import gnm_body_wear
 import gnm_body_wear_builder
 import gnm_body_builder
-for module in (wrapper_builder, puppet_builder, gnm_body_wear, gnm_body_wear_builder, gnm_body_builder):
+for module in (wrapper_builder, puppet_builder, gnm_body, gnm_body_wear, gnm_body_wear_builder, gnm_body_builder):
 	importlib.reload(module)
 
 comp = gnm_body_builder.build(op(LAB))

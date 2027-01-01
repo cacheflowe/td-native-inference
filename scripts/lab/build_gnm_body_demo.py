@@ -4,7 +4,7 @@ follows the person unseen, only to decide what hides what.
 
 	MediaPipe Holistic (pose, hands, face) + MediaPipe Segment (the outline) -> GNMBodyPuppet (Hide Body on)
 
-Export: scripts/export_hand_built.py, NAMES = ['GNMBodyDemo']. Needs models/gnm_body/ (docs/PUPPETS.md, GNM Body).
+Export: scripts/export_hand_built.py, NAMES = ['GNMBodyDemo']. GNMBodyPuppet downloads its own files.
 """
 import importlib
 import json
@@ -46,6 +46,10 @@ def build(home):
 	wrapper_builder._page_par(page, 'File', 'Clip', 'Test Clip', CLIP, 'Played while nothing is wired into the input.')
 	wrapper_builder._page_par(page, 'Float', 'Fov', 'Camera FOV', 50.0, "The camera's horizontal field of view.", 20.0, 90.0)
 	wrapper_builder._page_par(page, 'Float', 'Uprightfix', 'Upright Fix (deg)', 10.0, 'Takes forward lean off the torso.', -10.0, 35.0)
+	status = page.appendStr('Modelstatus', label='Model Status')[0]
+	status.expr = "op('./GNMBodyPuppet').par.Modelstatus"
+	status.readOnly = True
+	status.help = 'GNM Body downloads its model files (48 MB) the first time.'
 	gnm_body_wear_builder.pages(comp)
 	comp.par.Hidebody.default = comp.par.Hidebody.val = True
 	comp.par.Band = True
@@ -86,7 +90,8 @@ def build(home):
 	switch.text = MODEL_SWITCH
 	switch.par.op, switch.par.pars, switch.par.valuechange = '..', 'Active', True
 	switch.module.apply()
-	comp.par.opviewer = 'out1'
+	# The body's download card while its files are missing.
+	comp.par.opviewer.expr = "'./GNMBodyPuppet/viewer_switch' if op('./GNMBodyPuppet').par.Downloadview else './icon' if op('./icon') else './out1'"
 	comp.viewer = True
 	return comp
 
